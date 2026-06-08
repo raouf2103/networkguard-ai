@@ -1,0 +1,234 @@
+import os
+from contextvars import ContextVar
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Text, Boolean, ForeignKey, inspect, text, event
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, relationship, with_loader_criteria
+from datetime import datetime, timedelta
+from security import hash_password
+
+load_dotenv()
+
+DATABASE_URL = os.getenv("NETWORKGUARD_DATABASE_URL", "sqlite:///./networkguard.db")
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+CURRENT_TENANT_ID: ContextVar[int | None] = ContextVar("CURRENT_TENANT_ID", default=None)
+CURRENT_ROLE: ContextVar[str | None] = ContextVar("CURRENT_ROLE", default=None)
+
+
+def set_tenant_context(company_id: int | None, role: str | None):
+    CURRENT_TENANT_ID.set(None if role == "superadmin" else company_id)
+    CURRENT_ROLE.set(role)
+
+
+def clear_tenant_context():
+    CURRENT_TENANT_ID.set(None)
+    CURRENT_ROLE.set(None)
+
+
+class Company(Base):
+    __tablename__ = "companies"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True)
+    email = Column(String)
+    plan = Column(String, default="basic")
+    active = Column(Boolean, default=True)
+    subscription_start = Column(DateTime, default=datetime.now)
+    subscription_end = Column(DateTime, default=lambda: datetime.now() + timedelta(days=30))
+    created_at = Column(DateTime, default=datetime.now)
+    users = relationship("User", back_populates="company", cascade="all, delete-orphan")
+    threats = relationship("ThreatLog", back_populates="company")
+
+
+class User(Base):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String)
+    email = Column(String, unique=True)
+    password = Column(String)
+    role = Column(String, default="viewer")
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    active = Column(Boolean, default=True)
+    login_attempts = Column(Integer, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.now)
+    company = relationship("Company", back_populates="users")
+    refresh_tokens = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+    id = Column(Integer, primary_key=True, index=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    revoked = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.now)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+    user_agent = Column(String, nullable=True)
+    ip_address = Column(String, nullable=True)
+    user = relationship("User", back_populates="refresh_tokens")
+
+
+class ThreatLog(Base):
+    __tablename__ = "threats"
+    id = Column(Integer, primary_key=True, index=True)
+    ip = Column(String)
+    threat_level = Column(String)
+    threat_type = Column(String)
+    anomaly_score = Column(Float)
+    port = Column(Integer)
+    packets = Column(Float)
+    connections = Column(Float)
+    detected_at = Column(DateTime, default=datetime.now)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    company = relationship("Company", back_populates="threats")
+
+
+class NetworkDevice(Base):
+    __tablename__ = "devices"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String)
+    ip = Column(String)
+    status = Column(String)
+    os = Column(String)
+    last_seen = Column(DateTime, default=datetime.now)
+    risk_score = Column(Float, default=0.0)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+
+
+class AIAnalysis(Base):
+    __tablename__ = "ai_analysis"
+    id = Column(Integer, primary_key=True, index=True)
+    analysis_type = Column(String)
+    result = Column(Text)
+    confidence = Column(Float)
+    created_at = Column(DateTime, default=datetime.now)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    actor_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    action = Column(String, nullable=False)
+    target_type = Column(String, nullable=True)
+    target_id = Column(String, nullable=True)
+    ip_address = Column(String, nullable=True)
+    details = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.now, index=True)
+
+
+TENANT_SCOPED_MODELS = (User, ThreatLog, NetworkDevice)
+
+
+@event.listens_for(SessionLocal, "do_orm_execute")
+def add_tenant_criteria(execute_state):
+    tenant_id = CURRENT_TENANT_ID.get()
+    if tenant_id is None or not execute_state.is_select:
+        return
+    for model in TENANT_SCOPED_MODELS:
+        execute_state.statement = execute_state.statement.options(
+            with_loader_criteria(
+                model,
+                lambda cls: cls.company_id == tenant_id,
+                include_aliases=True,
+            )
+        )
+
+
+def init_db():
+    Base.metadata.create_all(bind=engine)
+    migrate_schema()
+    seed_data()
+    migrate_plaintext_passwords()
+
+
+def migrate_schema():
+    inspector = inspect(engine)
+    user_columns = {col["name"] for col in inspector.get_columns("users")} if "users" in inspector.get_table_names() else set()
+    fixed_migrations = []
+    if "users" in inspector.get_table_names() and "login_attempts" not in user_columns:
+        fixed_migrations.append("ALTER TABLE users ADD COLUMN login_attempts INTEGER DEFAULT 0")
+    if "users" in inspector.get_table_names() and "locked_until" not in user_columns:
+        fixed_migrations.append("ALTER TABLE users ADD COLUMN locked_until DATETIME")
+
+    if fixed_migrations:
+        with engine.begin() as conn:
+            for statement in fixed_migrations:
+                conn.execute(text(statement))
+
+
+def migrate_plaintext_passwords():
+    db = SessionLocal()
+    try:
+        users = db.query(User).all()
+        changed = False
+        for user in users:
+            if user.password and not user.password.startswith("$argon2") and not user.password.startswith("pbkdf2_sha256$"):
+                user.password = hash_password(user.password)
+                changed = True
+        if changed:
+            db.commit()
+            print("Password hashes migrated!")
+    except Exception as e:
+        print(f"Password migration error: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
+def seed_data():
+    db = SessionLocal()
+    try:
+        if db.query(Company).count() == 0:
+            companies = [
+                Company(
+                    name="NetworkGuard Admin",
+                    email="admin@networkguard.dz",
+                    plan="enterprise",
+                    active=True,
+                    subscription_end=datetime.now() + timedelta(days=3650)
+                ),
+                Company(
+                    name="PME Alger",
+                    email="contact@pme-alger.dz",
+                    plan="pro",
+                    active=True,
+                    subscription_end=datetime.now() + timedelta(days=30)
+                ),
+                Company(
+                    name="Clinique El Shifa",
+                    email="it@elshifa.dz",
+                    plan="basic",
+                    active=True,
+                    subscription_end=datetime.now() + timedelta(days=15)
+                ),
+            ]
+            for c in companies:
+                db.add(c)
+            db.flush()
+
+            users = [
+                User(name="BOUALEM Raouf", email="admin@networkguard.dz", password=hash_password("admin123"), role="superadmin", company_id=1),
+                User(name="Manager PME", email="manager@pme-alger.dz", password=hash_password("pme123"), role="admin", company_id=2),
+                User(name="IT Clinique", email="it@elshifa.dz", password=hash_password("clinic123"), role="viewer", company_id=3),
+            ]
+            for u in users:
+                db.add(u)
+            db.commit()
+            print("Database seeded!")
+    except Exception as e:
+        print(f"Seed error: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        clear_tenant_context()
+        db.close()

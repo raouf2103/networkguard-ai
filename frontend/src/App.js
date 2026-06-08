@@ -1,0 +1,334 @@
+import React, { useState, useEffect } from 'react';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { Shield, AlertTriangle, Activity, Wifi, Bell, Settings, Server, Lock, Eye, ChevronUp, ChevronDown, LogOut } from 'lucide-react';
+import Login3D from './Login3D';
+import AgentPage from './AgentPage';
+import MenacesPage from './MenacesPage';
+import AppareilsPage from './AppareilsPage';
+import RapportsPage from './RapportsPage';
+import ParametresPage from './ParametresPage';
+import SuperAdminDashboard from './SuperAdminDashboard';
+import './App.css';
+
+const trafficData = [
+  { time: '00:00', normal: 120, threats: 2 },
+  { time: '04:00', normal: 80, threats: 1 },
+  { time: '08:00', normal: 250, threats: 8 },
+  { time: '10:00', normal: 310, threats: 15 },
+  { time: '12:00', normal: 280, threats: 5 },
+  { time: '14:00', normal: 390, threats: 22 },
+  { time: '16:00', normal: 420, threats: 18 },
+  { time: '18:00', normal: 350, threats: 12 },
+  { time: '20:00', normal: 200, threats: 4 },
+  { time: '23:59', normal: 150, threats: 3 },
+];
+
+const threatTypes = [
+  { name: 'Port Scan', value: 35, color: '#ef4444' },
+  { name: 'DDoS', value: 25, color: '#f97316' },
+  { name: 'Malware', value: 20, color: '#eab308' },
+  { name: 'Intrusion', value: 20, color: '#8b5cf6' },
+];
+
+const alerts = [
+  { id: 1, type: 'critical', message: 'Port scan detected - IP: 192.168.1.45', time: '2 min ago', icon: '🔴' },
+  { id: 2, type: 'warning', message: 'Suspicious login attempt', time: '8 min ago', icon: '🟡' },
+  { id: 3, type: 'warning', message: 'Anomalous traffic on port 8080', time: '15 min ago', icon: '🟡' },
+  { id: 4, type: 'info', message: 'New device connected to network', time: '23 min ago', icon: '🔵' },
+  { id: 5, type: 'critical', message: 'DDoS attempt blocked - 2400 req/s', time: '31 min ago', icon: '🔴' },
+];
+
+const devices = [
+  { name: 'Main Server', ip: '192.168.1.1', status: 'safe', os: 'Linux Ubuntu' },
+  { name: 'Management PC', ip: '192.168.1.12', status: 'warning', os: 'Windows 11' },
+  { name: 'Storage NAS', ip: '192.168.1.20', status: 'safe', os: 'FreeNAS' },
+  { name: 'WiFi Router', ip: '192.168.1.254', status: 'safe', os: 'Firmware 4.2' },
+  { name: 'Accounting PC', ip: '192.168.1.33', status: 'danger', os: 'Windows 10' },
+];
+
+function Sidebar({ activeNav, setActiveNav, currentUser, onLogout }) {
+  const menuItems = [
+    { id: 'dashboard', icon: <Activity size={18} />, label: 'Dashboard' },
+    { id: 'threats', icon: <AlertTriangle size={18} />, label: 'Threats' },
+    { id: 'devices', icon: <Server size={18} />, label: 'Devices' },
+    { id: 'agent', icon: <Wifi size={18} />, label: 'Network Agent' },
+    { id: 'reports', icon: <Eye size={18} />, label: 'Reports' },
+    { id: 'settings', icon: <Settings size={18} />, label: 'Settings' },
+  ];
+
+  return (
+    <div style={styles.sidebar}>
+      <div style={styles.logo}>
+        <div style={styles.logoIcon}><Shield size={22} color="#00ff88" /></div>
+        <div>
+          <div style={styles.logoText}>NetworkGuard</div>
+          <div style={styles.logoSub}>AI Security</div>
+        </div>
+      </div>
+      <nav style={styles.nav}>
+        {menuItems.map(item => (
+          <div key={item.id}
+            style={{ ...styles.navItem, ...(activeNav === item.id ? styles.navItemActive : {}) }}
+            onClick={() => setActiveNav(item.id)}>
+            <span style={{ color: activeNav === item.id ? '#00ff88' : '#aaa' }}>{item.icon}</span>
+            <span style={{ color: activeNav === item.id ? '#fff' : '#aaa', fontSize: 14 }}>{item.label}</span>
+            {item.id === 'threats' && <span style={styles.badge}>3</span>}
+          </div>
+        ))}
+      </nav>
+      <div style={styles.sidebarBottom}>
+        <div style={styles.userCard}>
+          <div style={styles.avatar}>{currentUser?.name?.slice(0, 2).toUpperCase() || 'RA'}</div>
+          <div>
+            <div style={{ color: '#f0f0ff', fontSize: 13, fontWeight: 600 }}>{currentUser?.name || 'BOUALEM Raouf'}</div>
+            <div style={{ color: '#00ff88', fontSize: 11 }}>{currentUser?.role || 'Administrator'}</div>
+          </div>
+        </div>
+        <button style={styles.logoutBtn} onClick={onLogout}>
+          <LogOut size={14} /> Logout
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [threats, setThreats] = useState(47);
+  const [activeNav, setActiveNav] = useState('dashboard');
+  const [currentTime, setCurrentTime] = useState(new Date());
+  const [pulse, setPulse] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const pulseTimer = setInterval(() => setPulse(p => !p), 2000);
+    return () => clearInterval(pulseTimer);
+  }, []);
+
+  useEffect(() => {
+    const savedUser = localStorage.getItem('user');
+    if (savedUser) {
+      const user = JSON.parse(savedUser);
+      setCurrentUser(user);
+      setLoggedIn(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const res = await fetch('http://127.0.0.1:8000/api/stats', { credentials: 'include' });
+        const data = await res.json();
+        setThreats(data.threats_blocked);
+      } catch (e) {}
+    };
+    if (loggedIn && currentUser?.role !== 'superadmin') {
+      fetchStats();
+      const interval = setInterval(fetchStats, 5000);
+      return () => clearInterval(interval);
+    }
+  }, [loggedIn, currentUser]);
+
+  const handleLogin = (user) => {
+    setCurrentUser(user);
+    setLoggedIn(true);
+    localStorage.setItem('user', JSON.stringify(user));
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('user');
+    localStorage.removeItem('impersonating');
+    setLoggedIn(false);
+    setCurrentUser(null);
+  };
+
+  if (!loggedIn) return <Login3D onLogin={handleLogin} />;
+
+  if (currentUser?.role === 'superadmin') {
+    return <SuperAdminDashboard />;
+  }
+
+  const renderContent = () => {
+    switch(activeNav) {
+      case 'agent': return <AgentPage />;
+      case 'threats': return <MenacesPage />;
+      case 'devices': return <AppareilsPage />;
+      case 'reports': return <RapportsPage />;
+      case 'settings': return <ParametresPage />;
+      default:
+        return (
+          <>
+            <div style={styles.topbar}>
+              <div>
+                <div style={styles.pageTitle}>Security Dashboard</div>
+                <div style={styles.pageSubtitle}>
+                  {currentTime.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                  {' — '}
+                  {currentTime.toLocaleTimeString('en-US')}
+                </div>
+              </div>
+              <div style={styles.topbarRight}>
+                <div style={styles.statusBadge}>
+                  <div style={{ ...styles.dot, background: pulse ? '#00ff88' : '#00cc66' }} />
+                  System Protected
+                </div>
+                <div style={styles.iconBtn}>
+                  <Bell size={18} color="#aaa" />
+                  <span style={styles.notifDot} />
+                </div>
+              </div>
+            </div>
+
+            <div style={styles.statsGrid}>
+              {[
+                { label: 'Threats Blocked', value: threats, change: '+12%', up: true, color: '#00ff88', icon: <Shield size={20} color="#00ff88" />, bg: 'rgba(0,255,136,0.08)' },
+                { label: 'Monitored Devices', value: 24, change: '+2', up: true, color: '#0ea5e9', icon: <Server size={20} color="#0ea5e9" />, bg: 'rgba(14,165,233,0.08)' },
+                { label: 'Active Alerts', value: 8, change: '-3', up: false, color: '#f59e0b', icon: <AlertTriangle size={20} color="#f59e0b" />, bg: 'rgba(245,158,11,0.08)' },
+                { label: 'Security Score', value: '92%', change: '+5%', up: true, color: '#8b5cf6', icon: <Lock size={20} color="#8b5cf6" />, bg: 'rgba(139,92,246,0.08)' },
+              ].map((stat, i) => (
+                <div key={i} style={styles.statCard}>
+                  <div style={styles.statTop}>
+                    <div style={{ ...styles.statIconBox, background: stat.bg }}>{stat.icon}</div>
+                    <div style={{ ...styles.statChange, color: stat.up ? '#00ff88' : '#ef4444' }}>
+                      {stat.up ? <ChevronUp size={14} /> : <ChevronDown size={14} />}{stat.change}
+                    </div>
+                  </div>
+                  <div style={{ ...styles.statValue, color: stat.color }}>{stat.value}</div>
+                  <div style={styles.statLabel}>{stat.label}</div>
+                </div>
+              ))}
+            </div>
+
+            <div style={styles.chartsRow}>
+              <div style={styles.chartCard}>
+                <div style={styles.chartHeader}>
+                  <div style={styles.chartTitle}>Real‑Time Network Traffic</div>
+                </div>
+                <ResponsiveContainer width="100%" height={200}>
+                  <AreaChart data={trafficData}>
+                    <defs>
+                      <linearGradient id="normal" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#00ff88" stopOpacity={0.15} />
+                        <stop offset="95%" stopColor="#00ff88" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="threats" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2} />
+                        <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
+                    <XAxis dataKey="time" stroke="#aaa" tick={{ fontSize: 11 }} />
+                    <YAxis stroke="#aaa" tick={{ fontSize: 11 }} />
+                    <Tooltip contentStyle={{ background: '#161b22', border: '1px solid #21262d', borderRadius: 8, color: '#e6edf3', fontSize: 12 }} />
+                    <Area type="monotone" dataKey="normal" stroke="#00ff88" strokeWidth={2} fill="url(#normal)" />
+                    <Area type="monotone" dataKey="threats" stroke="#ef4444" strokeWidth={2} fill="url(#threats)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+              <div style={{ ...styles.chartCard, flex: '0 0 280px' }}>
+                <div style={styles.chartTitle}>Threat Types</div>
+                <PieChart width={240} height={180}>
+                  <Pie data={threatTypes} cx={115} cy={85} innerRadius={55} outerRadius={80} dataKey="value" strokeWidth={0}>
+                    {threatTypes.map((entry, index) => (
+                      <Cell key={index} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={{ background: '#161b22', border: '1px solid #21262d', borderRadius: 8, color: '#e6edf3', fontSize: 12 }} />
+                </PieChart>
+              </div>
+            </div>
+
+            <div style={styles.bottomRow}>
+              <div style={styles.alertCard}>
+                <div style={styles.chartHeader}>
+                  <div style={styles.chartTitle}>Recent Alerts</div>
+                </div>
+                {alerts.map(alert => (
+                  <div key={alert.id} style={styles.alertRow}>
+                    <span style={{ fontSize: 16 }}>{alert.icon}</span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ color: '#e6edf3', fontSize: 13 }}>{alert.message}</div>
+                      <div style={{ color: '#aaa', fontSize: 11, marginTop: 2 }}>{alert.time}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div style={styles.alertCard}>
+                <div style={styles.chartHeader}>
+                  <div style={styles.chartTitle}>Network Devices</div>
+                </div>
+                {devices.map((dev, i) => (
+                  <div key={i} style={styles.deviceRow}>
+                    <div style={{ ...styles.deviceStatus, background: dev.status === 'safe' ? '#00ff88' : dev.status === 'warning' ? '#f59e0b' : '#ef4444' }} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ color: '#e6edf3', fontSize: 13, fontWeight: 600 }}>{dev.name}</div>
+                      <div style={{ color: '#aaa', fontSize: 11 }}>{dev.ip} · {dev.os}</div>
+                    </div>
+                    <div style={{ color: dev.status === 'safe' ? '#00ff88' : dev.status === 'warning' ? '#f59e0b' : '#ef4444', fontSize: 11, fontWeight: 600 }}>
+                      {dev.status === 'safe' ? 'Secure' : dev.status === 'warning' ? 'Caution' : 'Danger'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        );
+    }
+  };
+
+  return (
+    <div style={styles.app}>
+      <Sidebar activeNav={activeNav} setActiveNav={setActiveNav} currentUser={currentUser} onLogout={handleLogout} />
+      <div style={styles.main}>
+        {renderContent()}
+      </div>
+    </div>
+  );
+}
+
+const styles = {
+  app: { display: 'flex', minHeight: '100vh', background: '#0a0a0f', fontFamily: "'Inter', 'Segoe UI', sans-serif" },
+  sidebar: { width: 240, background: '#0d1117', borderRight: '1px solid #21262d', display: 'flex', flexDirection: 'column', position: 'fixed', height: '100vh' },
+  logo: { display: 'flex', alignItems: 'center', gap: 10, padding: '24px 20px', borderBottom: '1px solid #21262d' },
+  logoIcon: { width: 36, height: 36, background: 'rgba(0,255,136,0.1)', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(0,255,136,0.2)' },
+  logoText: { color: '#e6edf3', fontWeight: 700, fontSize: 15 },
+  logoSub: { color: '#00ff88', fontSize: 10, fontWeight: 600, letterSpacing: 1 },
+  nav: { padding: '16px 12px', flex: 1 },
+  navItem: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, cursor: 'pointer', marginBottom: 4 },
+  navItemActive: { background: 'rgba(0,255,136,0.08)', border: '1px solid rgba(0,255,136,0.15)' },
+  badge: { marginLeft: 'auto', background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 10 },
+  sidebarBottom: { padding: '16px 12px', borderTop: '1px solid #21262d' },
+  userCard: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 },
+  avatar: { width: 34, height: 34, background: 'linear-gradient(135deg, #00ff88, #0ea5e9)', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000', fontWeight: 700, fontSize: 12 },
+  logoutBtn: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '8px', color: '#f87171', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
+  main: { flex: 1, marginLeft: 240, padding: '24px', overflowY: 'auto' },
+  topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+  pageTitle: { color: '#f0f0ff', fontSize: 22, fontWeight: 700 },
+  pageSubtitle: { color: '#aaa', fontSize: 13, marginTop: 2 },
+  topbarRight: { display: 'flex', alignItems: 'center', gap: 12 },
+  statusBadge: { display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(0,255,136,0.08)', border: '1px solid rgba(0,255,136,0.2)', borderRadius: 20, padding: '6px 14px', color: '#00ff88', fontSize: 13, fontWeight: 600 },
+  dot: { width: 8, height: 8, borderRadius: '50%', transition: 'background 0.5s' },
+  iconBtn: { position: 'relative', width: 36, height: 36, background: '#161b22', border: '1px solid #21262d', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' },
+  notifDot: { position: 'absolute', top: 6, right: 6, width: 6, height: 6, background: '#ef4444', borderRadius: '50%' },
+  statsGrid: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 },
+  statCard: { background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, padding: '20px' },
+  statTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
+  statIconBox: { width: 40, height: 40, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  statChange: { display: 'flex', alignItems: 'center', fontSize: 12, fontWeight: 600 },
+  statValue: { fontSize: 28, fontWeight: 800, marginBottom: 4, fontFamily: 'monospace' },
+  statLabel: { color: '#aaa', fontSize: 13 },
+  chartsRow: { display: 'flex', gap: 16, marginBottom: 20 },
+  chartCard: { flex: 1, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, padding: '20px' },
+  chartHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  chartTitle: { color: '#f0f0ff', fontSize: 15, fontWeight: 600 },
+  bottomRow: { display: 'flex', gap: 16 },
+  alertCard: { flex: 1, background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, padding: '20px' },
+  alertRow: { display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' },
+  deviceRow: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' },
+  deviceStatus: { width: 8, height: 8, borderRadius: '50%', flexShrink: 0 },
+};

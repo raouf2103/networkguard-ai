@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+backend/venv/
+backend/.env
+backend/networkguard.db
+
+# Data and model artifacts
+backend/dataset/
+backend/models/*.pkl
+
+# Frontend
+frontend/node_modules/
+frontend/build/
+frontend/.env
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

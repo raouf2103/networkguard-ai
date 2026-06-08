@@ -1,0 +1,7 @@
+[AI] 2026-06-06 13:12:24,410 - INFO - \u2705 Modèle chargé : C:\Users\NANI TECH\Desktop\networkguard-ai\backend\models/networkguard_robust.pkl (version 4.0-robust)
+INFO:     Started server process [32820]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+[AI] 2026-06-06 13:13:05,758 - WARNING - Rate limit storage unreachable - falling back to in-memory storage
+[AI] 2026-06-08 08:44:18,866 - WARNING - Modèle entraîné avec 40 features, agent actuel envoie 5 features. Fallback heuristique activé.
