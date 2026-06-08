@@ -1,70 +1,247 @@
-# Getting Started with Create React App
+# 🛡️ NetworkGuard AI
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+<div align="center">
 
-## Available Scripts
+**Plateforme SaaS de Cybersécurité Intelligente pour PME**
 
-In the project directory, you can run:
+*Surveillance réseau en temps réel · Détection de menaces par IA · Multi-entreprises*
 
-### `npm start`
+---
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+![Version](https://img.shields.io/badge/version-1.0.0-00ff88?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.11-blue?style=flat-square)
+![React](https://img.shields.io/badge/React-18-61dafb?style=flat-square)
+![License](https://img.shields.io/badge/license-Private-red?style=flat-square)
+![PFE](https://img.shields.io/badge/PFE-Master%202-orange?style=flat-square)
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+</div>
 
-### `npm test`
+---
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## 📋 Table des Matières
 
-### `npm run build`
+- [À propos](#-à-propos)
+- [Architecture](#-architecture)
+- [Technologies](#-technologies)
+- [Installation](#-installation)
+- [Comptes de démonstration](#-comptes-de-démonstration)
+- [Structure du projet](#-structure-du-projet)
+- [Checklist Production](#-checklist-production)
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+---
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## 🎯 À propos
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+**NetworkGuard AI** est une plateforme SaaS de cybersécurité conçue spécifiquement pour les PME algériennes. Elle permet de surveiller les réseaux en temps réel, détecter automatiquement les menaces grâce à l'Intelligence Artificielle, et gérer plusieurs entreprises depuis une seule interface.
 
-### `npm run eject`
+### Problème résolu
+Plus de **800 000 PME** en Algérie n'ont pas accès à des solutions de sécurité réseau — trop chères (Cisco, Fortinet) ou trop complexes. NetworkGuard AI propose une alternative **locale, abordable et intelligente**.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+### Fonctionnalités principales
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+| Fonctionnalité | Description |
+|----------------|-------------|
+| 🔍 **Surveillance temps réel** | Monitoring continu du trafic réseau |
+| 🤖 **Détection IA** | Isolation Forest + LSTM pour détecter les anomalies |
+| 🏢 **Multi-entreprises** | Gestion de plusieurs PME depuis un seul tableau de bord |
+| 👥 **3 niveaux d'accès** | Super Admin · Admin entreprise · Viewer |
+| 📊 **Rapports automatiques** | Génération de rapports de sécurité détaillés |
+| 🚨 **Alertes intelligentes** | Notifications SMS/Email en temps réel |
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+---
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+## 🏗️ Architecture
 
-## Learn More
+```
+┌─────────────────────────────────────────────────────┐
+│                    FRONTEND                          │
+│              React.js Dashboard                      │
+│         (Login · Dashboard · Menaces · IA)           │
+└──────────────────────┬──────────────────────────────┘
+                       │ HTTP / REST API
+┌──────────────────────▼──────────────────────────────┐
+│                    BACKEND                           │
+│               FastAPI (Python)                       │
+│      Auth · Routes · Business Logic · Security       │
+└──────┬───────────────┬───────────────┬──────────────┘
+       │               │               │
+┌──────▼──────┐ ┌──────▼──────┐ ┌─────▼──────────────┐
+│  SQLite DB  │ │  AI Engine  │ │   Network Agent     │
+│  (données)  │ │(Iso.Forest) │ │  (collecte trafic)  │
+└─────────────┘ └─────────────┘ └────────────────────┘
+```
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+---
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+## 🛠️ Technologies
 
-### Code Splitting
+### Backend
+- **Python 3.11** · **FastAPI** · **SQLAlchemy** · **SQLite**
+- **Scikit-learn** (Isolation Forest) · **Keras/LSTM**
+- **JWT Authentication** · **AES-GCM Encryption**
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+### Frontend
+- **React.js 18** · **Recharts** · **Lucide Icons**
+- **Axios** · **React Router**
 
-### Analyzing the Bundle Size
+### Sécurité & Infrastructure
+- **Docker** · **Redis** · **mTLS** pour les agents
+- **CORS** · **Rate Limiting** · **Input Sanitization**
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+---
 
-### Making a Progressive Web App
+## 🚀 Installation
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+### Prérequis
+- Python 3.11+
+- Node.js 18+
+- Git
 
-### Advanced Configuration
+---
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+### 1️⃣ Cloner le projet
 
-### Deployment
+```bash
+git clone https://github.com/raouf2103/networkguard-ai.git
+cd networkguard-ai
+```
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+---
 
-### `npm run build` fails to minify
+### 2️⃣ Backend
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```bash
+cd backend
+
+# Copier la configuration
+copy .env.example .env       # Windows
+cp .env.example .env         # Mac/Linux
+
+# Installer les dépendances
+.\venv\Scripts\pip.exe install -r requirements.txt    # Windows
+pip install -r requirements.txt                        # Mac/Linux
+
+# Démarrer le serveur
+.\venv\Scripts\uvicorn.exe main:app --reload          # Windows
+uvicorn main:app --reload                              # Mac/Linux
+```
+
+✅ API disponible sur `http://127.0.0.1:8000`
+📚 Documentation API sur `http://127.0.0.1:8000/docs`
+
+---
+
+### 3️⃣ Frontend
+
+```bash
+cd frontend
+
+# Copier la configuration
+copy .env.example .env       # Windows
+cp .env.example .env         # Mac/Linux
+
+# Installer et démarrer
+npm install
+npm start
+```
+
+✅ Application disponible sur `http://localhost:3000`
+
+---
+
+### 4️⃣ Agent Réseau (optionnel)
+
+L'agent collecte le trafic réseau réel depuis un poste client.
+
+```bash
+cd backend
+
+# Windows
+$env:NETWORKGUARD_COMPANY_ID="2"
+$env:NETWORKGUARD_AGENT_API_KEY="votre-clé-api"
+.\venv\Scripts\python.exe agent.py
+
+# Mac/Linux
+NETWORKGUARD_COMPANY_ID=2 python agent.py
+```
+
+---
+
+## 👤 Comptes de démonstration
+
+> ⚠️ **Changer ces identifiants avant tout déploiement en production**
+
+| Rôle | Email | Mot de passe | Accès |
+|------|-------|--------------|-------|
+| **Super Admin** | `admin@networkguard.dz` | `admin123` | Toutes les entreprises |
+| **Admin PME** | `manager@pme-alger.dz` | `pme123` | Sa propre entreprise |
+| **Viewer** | `it@elshifa.dz` | `clinic123` | Lecture seule |
+
+---
+
+## 📁 Structure du projet
+
+```
+networkguard-ai/
+├── backend/
+│   ├── main.py              # Point d'entrée API
+│   ├── database.py          # Modèles SQLite
+│   ├── ai_model.py          # Moteur de détection IA
+│   ├── agent.py             # Agent de collecte réseau
+│   ├── security.py          # Auth JWT + Chiffrement
+│   ├── sanitization.py      # Validation des entrées
+│   ├── data_privacy.py      # Conformité RGPD
+│   ├── requirements.txt     # Dépendances Python
+│   └── .env.example         # Variables d'environnement
+│
+├── frontend/
+│   └── src/
+│       ├── App.js           # Dashboard principal
+│       ├── Login3D.js       # Page de connexion
+│       ├── AdminPanel.js    # Panneau d'administration
+│       ├── MenacesPage.js   # Gestion des menaces
+│       ├── AppareilsPage.js # Gestion des appareils
+│       ├── RapportsPage.js  # Rapports de sécurité
+│       └── ParametresPage.js # Paramètres
+│
+└── README.md
+```
+
+---
+
+## ✅ Checklist Production
+
+Avant tout déploiement en production, vérifier :
+
+**Sécurité**
+- [ ] Définir une clé secrète forte `NETWORKGUARD_SECRET_KEY`
+- [ ] Générer des clés RS256 pour JWT
+- [ ] Générer une clé AES-GCM 32 bytes pour le chiffrement
+- [ ] Changer tous les mots de passe de démonstration
+- [ ] Activer HTTPS uniquement
+
+**Infrastructure**
+- [ ] Configurer Redis `NETWORKGUARD_REDIS_URL`
+- [ ] Remplacer SQLite par PostgreSQL
+- [ ] Restreindre CORS aux domaines autorisés
+- [ ] Activer `NETWORKGUARD_COOKIE_SECURE=true`
+
+**Agent**
+- [ ] Définir `NETWORKGUARD_AGENT_API_KEY` privée
+- [ ] Utiliser `NETWORKGUARD_AGENT_API_KEY_HASH` en production
+- [ ] Configurer mTLS : `python scripts/run_mtls.py`
+
+---
+
+## 📄 Licence
+
+Projet académique — **Master 2 Réseaux & Télécommunications**
+Université M'Hamed Bougara — Boumerdès · 2025/2026
+
+**Étudiant :** BOUALEM Abderaouf
+
+---
+
+<div align="center">
+  <strong>NetworkGuard AI</strong> · Smarter Networks. Stronger Futures.
+</div>
