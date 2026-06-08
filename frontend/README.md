@@ -35,7 +35,7 @@
 **NetworkGuard AI** est une plateforme SaaS de cybersécurité conçue spécifiquement pour les PME algériennes. Elle permet de surveiller les réseaux en temps réel, détecter automatiquement les menaces grâce à l'Intelligence Artificielle, et gérer plusieurs entreprises depuis une seule interface.
 
 ### Problème résolu
-Plus de **800 000 PME** en Algérie n'ont pas accès à des solutions de sécurité réseau — trop chères (Cisco, Fortinet) ou trop complexes. NetworkGuard AI propose une alternative **locale, abordable et intelligente**.
+Plus de **800 000 PME** en Algerie n'ont pas accès à des solutions de sécurité réseau — trop chères (Cisco, Fortinet) ou trop complexes. NetworkGuard AI propose une alternative **locale, abordable et intelligente**.
 
 ### Fonctionnalités principales
 
