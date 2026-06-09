@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Activity, Cpu, AlertTriangle, Shield, RefreshCw, Database, CheckCircle, XCircle } from 'lucide-react';
+import { Activity, Cpu, AlertTriangle, Shield, RefreshCw, Database, CheckCircle, XCircle, Key, Copy, Server } from 'lucide-react';
 import { apiFetch } from './api';
 
 export default function AgentPage() {
@@ -8,6 +8,10 @@ export default function AgentPage() {
   const [lastUpdate, setLastUpdate] = useState(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [error, setError] = useState(null);
+  const [tokenLabel, setTokenLabel] = useState('PC Principal');
+  const [newToken, setNewToken] = useState('');
+  const [registeredAgents, setRegisteredAgents] = useState([]);
+  const [tokenLoading, setTokenLoading] = useState(false);
   const intervalRef = useRef(null);
 
   const fetchData = async () => {
@@ -52,8 +56,51 @@ export default function AgentPage() {
     }
   }, [autoRefresh]);
 
+  const fetchAgents = async () => {
+    try {
+      const res = await apiFetch('/api/agent/registered');
+      if (res.ok) {
+        const data = await res.json();
+        setRegisteredAgents(data.agents || []);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const createEnrollmentToken = async () => {
+    setTokenLoading(true);
+    setError(null);
+    setNewToken('');
+    try {
+      const res = await apiFetch('/api/agent/enrollment-tokens', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: tokenLabel, expires_hours: 72 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Token creation failed');
+      setNewToken(data.enrollment_token);
+      await fetchAgents();
+    } catch (err) {
+      setError(err.message || 'Cannot create enrollment token');
+    } finally {
+      setTokenLoading(false);
+    }
+  };
+
+  const copyToken = async () => {
+    if (!newToken) return;
+    try {
+      await navigator.clipboard.writeText(newToken);
+    } catch (e) {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     fetchData();
+    fetchAgents();
   }, []);
 
   const getLevelColor = (level) => {
@@ -106,6 +153,46 @@ export default function AgentPage() {
           <AlertTriangle size={16} /> {error}
         </div>
       )}
+
+      <div style={s.enrollCard}>
+        <div style={s.cardTitle}>
+          <Key size={16} color="#00ff88" />
+          تفعيل وكيل جديد (Enrollment)
+        </div>
+        <p style={s.enrollHelp}>
+          أنشئ رمزاً، ثم شغّل <code style={s.code}>NetworkGuardAgent.exe</code> أو <code style={s.code}>python agent.py</code> والصق الرمز عند الطلب.
+        </p>
+        <div style={s.enrollRow}>
+          <input
+            style={s.enrollInput}
+            value={tokenLabel}
+            onChange={(e) => setTokenLabel(e.target.value)}
+            placeholder="اسم الجهاز (مثال: Serveur Compta)"
+          />
+          <button style={s.btnPrimary} onClick={createEnrollmentToken} disabled={tokenLoading}>
+            {tokenLoading ? 'جاري الإنشاء...' : 'إنشاء رمز تفعيل'}
+          </button>
+        </div>
+        {newToken && (
+          <div style={s.tokenBox}>
+            <div style={s.tokenLabel}>انسخ الرمز الآن (يُعرض مرة واحدة):</div>
+            <div style={s.tokenValue}>{newToken}</div>
+            <button style={s.btn} onClick={copyToken}><Copy size={14} /> نسخ</button>
+          </div>
+        )}
+        {registeredAgents.length > 0 && (
+          <div style={{ marginTop: 16 }}>
+            <div style={{ ...s.cardTitle, marginBottom: 8 }}><Server size={14} /> وكلاء مسجّلون ({registeredAgents.length})</div>
+            {registeredAgents.slice(0, 5).map((a) => (
+              <div key={a.id} style={s.agentRow}>
+                <span style={{ color: '#e0e0ff' }}>{a.hostname}</span>
+                <span style={{ color: '#00ccff', fontFamily: 'monospace' }}>{a.ip}</span>
+                <span style={{ color: '#aaa', fontSize: 11 }}>{a.last_seen_at?.slice(0, 16)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div style={s.statsGrid}>
         <div style={s.statCard}>
@@ -217,4 +304,13 @@ const s = {
   levelBadge: { fontSize: 10, fontWeight: 700, border: '1px solid', borderRadius: 20, padding: '3px 10px', display: 'inline-block' },
   empty: { textAlign: 'center', padding: '60px 0', color: '#aaa' },
   errorMsg: { background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 12, padding: '12px 16px', color: '#f87171', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 },
+  enrollCard: { background: 'rgba(0,255,136,0.05)', border: '1px solid rgba(0,255,136,0.2)', borderRadius: 12, padding: 20, marginBottom: 16 },
+  enrollHelp: { color: '#aaa', fontSize: 13, lineHeight: 1.6, marginBottom: 14 },
+  enrollRow: { display: 'flex', gap: 10, flexWrap: 'wrap' },
+  enrollInput: { flex: 1, minWidth: 220, background: '#0a0a0f', border: '1px solid #333', borderRadius: 8, padding: '10px 12px', color: '#fff', fontFamily: 'inherit' },
+  tokenBox: { marginTop: 14, background: '#0a0a0f', border: '1px dashed rgba(0,255,136,0.4)', borderRadius: 10, padding: 14 },
+  tokenLabel: { color: '#00ff88', fontSize: 12, fontWeight: 700, marginBottom: 8 },
+  tokenValue: { color: '#fff', fontFamily: 'monospace', fontSize: 13, wordBreak: 'break-all', marginBottom: 10 },
+  code: { background: '#1a1a1a', padding: '2px 6px', borderRadius: 4, color: '#00ccff' },
+  agentRow: { display: 'flex', gap: 16, flexWrap: 'wrap', padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: 12 },
 };

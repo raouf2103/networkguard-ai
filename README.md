@@ -245,3 +245,4 @@ Université M'Hamed Bougara — Boumerdès · 2025/2026
 <div align="center">
   <strong>NetworkGuard AI</strong> · Smarter Networks. Stronger Futures.
 </div>
+</div>
