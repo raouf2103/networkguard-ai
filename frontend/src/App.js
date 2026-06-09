@@ -8,45 +8,27 @@ import AppareilsPage from './AppareilsPage';
 import RapportsPage from './RapportsPage';
 import ParametresPage from './ParametresPage';
 import SuperAdminDashboard from './SuperAdminDashboard';
+import { apiFetch } from './api';
 import './App.css';
 
-const trafficData = [
-  { time: '00:00', normal: 120, threats: 2 },
-  { time: '04:00', normal: 80, threats: 1 },
-  { time: '08:00', normal: 250, threats: 8 },
-  { time: '10:00', normal: 310, threats: 15 },
-  { time: '12:00', normal: 280, threats: 5 },
-  { time: '14:00', normal: 390, threats: 22 },
-  { time: '16:00', normal: 420, threats: 18 },
-  { time: '18:00', normal: 350, threats: 12 },
-  { time: '20:00', normal: 200, threats: 4 },
-  { time: '23:59', normal: 150, threats: 3 },
-];
+const THREAT_TYPE_COLORS = ['#ef4444', '#f97316', '#eab308', '#8b5cf6', '#0ea5e9', '#00ff88'];
 
-const threatTypes = [
-  { name: 'Port Scan', value: 35, color: '#ef4444' },
-  { name: 'DDoS', value: 25, color: '#f97316' },
-  { name: 'Malware', value: 20, color: '#eab308' },
-  { name: 'Intrusion', value: 20, color: '#8b5cf6' },
-];
+function buildThreatTypeChart(threats) {
+  const counts = {};
+  threats.forEach((t) => {
+    const key = t.threat_type || 'Unknown';
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  return Object.entries(counts)
+    .slice(0, 6)
+    .map(([name, value], index) => ({
+      name: name.length > 24 ? `${name.slice(0, 24)}…` : name,
+      value,
+      color: THREAT_TYPE_COLORS[index % THREAT_TYPE_COLORS.length],
+    }));
+}
 
-const alerts = [
-  { id: 1, type: 'critical', message: 'Port scan detected - IP: 192.168.1.45', time: '2 min ago', icon: '🔴' },
-  { id: 2, type: 'warning', message: 'Suspicious login attempt', time: '8 min ago', icon: '🟡' },
-  { id: 3, type: 'warning', message: 'Anomalous traffic on port 8080', time: '15 min ago', icon: '🟡' },
-  { id: 4, type: 'info', message: 'New device connected to network', time: '23 min ago', icon: '🔵' },
-  { id: 5, type: 'critical', message: 'DDoS attempt blocked - 2400 req/s', time: '31 min ago', icon: '🔴' },
-];
-
-const devices = [
-  { name: 'Main Server', ip: '192.168.1.1', status: 'safe', os: 'Linux Ubuntu' },
-  { name: 'Management PC', ip: '192.168.1.12', status: 'warning', os: 'Windows 11' },
-  { name: 'Storage NAS', ip: '192.168.1.20', status: 'safe', os: 'FreeNAS' },
-  { name: 'WiFi Router', ip: '192.168.1.254', status: 'safe', os: 'Firmware 4.2' },
-  { name: 'Accounting PC', ip: '192.168.1.33', status: 'danger', os: 'Windows 10' },
-];
-
-function Sidebar({ activeNav, setActiveNav, currentUser, onLogout }) {
+function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount }) {
   const menuItems = [
     { id: 'dashboard', icon: <Activity size={18} />, label: 'Dashboard' },
     { id: 'threats', icon: <AlertTriangle size={18} />, label: 'Threats' },
@@ -72,7 +54,7 @@ function Sidebar({ activeNav, setActiveNav, currentUser, onLogout }) {
             onClick={() => setActiveNav(item.id)}>
             <span style={{ color: activeNav === item.id ? '#00ff88' : '#aaa' }}>{item.icon}</span>
             <span style={{ color: activeNav === item.id ? '#fff' : '#aaa', fontSize: 14 }}>{item.label}</span>
-            {item.id === 'threats' && <span style={styles.badge}>3</span>}
+            {item.id === 'threats' && alertCount > 0 && <span style={styles.badge}>{alertCount}</span>}
           </div>
         ))}
       </nav>
@@ -92,8 +74,19 @@ function Sidebar({ activeNav, setActiveNav, currentUser, onLogout }) {
   );
 }
 
+const EMPTY_STATS = {
+  threats_blocked: 0,
+  devices_monitored: 0,
+  active_alerts: 0,
+  security_score: 0,
+};
+
 export default function App() {
-  const [threats, setThreats] = useState(47);
+  const [stats, setStats] = useState(EMPTY_STATS);
+  const [trafficData, setTrafficData] = useState([]);
+  const [threatTypes, setThreatTypes] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [devices, setDevices] = useState([]);
   const [activeNav, setActiveNav] = useState('dashboard');
   const [currentTime, setCurrentTime] = useState(new Date());
   const [pulse, setPulse] = useState(false);
@@ -120,16 +113,40 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const fetchStats = async () => {
+    const fetchDashboard = async () => {
       try {
-        const res = await fetch('http://127.0.0.1:8000/api/stats', { credentials: 'include' });
-        const data = await res.json();
-        setThreats(data.threats_blocked);
-      } catch (e) {}
+        const [statsRes, trafficRes, alertsRes, devicesRes, historyRes] = await Promise.all([
+          apiFetch('/api/stats'),
+          apiFetch('/api/traffic'),
+          apiFetch('/api/alerts'),
+          apiFetch('/api/devices'),
+          apiFetch(`/api/threats/history?t=${Date.now()}`),
+        ]);
+        if (statsRes.ok) setStats(await statsRes.json());
+        if (trafficRes.ok) {
+          const traffic = await trafficRes.json();
+          setTrafficData(traffic.traffic || []);
+        }
+        if (alertsRes.ok) {
+          const alertData = await alertsRes.json();
+          setAlerts(alertData.alerts || []);
+        }
+        if (devicesRes.ok) {
+          const deviceData = await devicesRes.json();
+          setDevices(deviceData.devices || []);
+        }
+        if (historyRes.ok) {
+          const history = await historyRes.json();
+          const chart = buildThreatTypeChart(history.threats || []);
+          setThreatTypes(chart.length ? chart : [{ name: 'No data', value: 1, color: '#334155' }]);
+        }
+      } catch (e) {
+        // Backend offline — keep last known values
+      }
     };
     if (loggedIn && currentUser?.role !== 'superadmin') {
-      fetchStats();
-      const interval = setInterval(fetchStats, 5000);
+      fetchDashboard();
+      const interval = setInterval(fetchDashboard, 5000);
       return () => clearInterval(interval);
     }
   }, [loggedIn, currentUser]);
@@ -186,10 +203,10 @@ export default function App() {
 
             <div style={styles.statsGrid}>
               {[
-                { label: 'Threats Blocked', value: threats, change: '+12%', up: true, color: '#00ff88', icon: <Shield size={20} color="#00ff88" />, bg: 'rgba(0,255,136,0.08)' },
-                { label: 'Monitored Devices', value: 24, change: '+2', up: true, color: '#0ea5e9', icon: <Server size={20} color="#0ea5e9" />, bg: 'rgba(14,165,233,0.08)' },
-                { label: 'Active Alerts', value: 8, change: '-3', up: false, color: '#f59e0b', icon: <AlertTriangle size={20} color="#f59e0b" />, bg: 'rgba(245,158,11,0.08)' },
-                { label: 'Security Score', value: '92%', change: '+5%', up: true, color: '#8b5cf6', icon: <Lock size={20} color="#8b5cf6" />, bg: 'rgba(139,92,246,0.08)' },
+                { label: 'Threats Blocked', value: stats.threats_blocked, change: 'live', up: true, color: '#00ff88', icon: <Shield size={20} color="#00ff88" />, bg: 'rgba(0,255,136,0.08)' },
+                { label: 'Monitored Devices', value: stats.devices_monitored, change: 'live', up: true, color: '#0ea5e9', icon: <Server size={20} color="#0ea5e9" />, bg: 'rgba(14,165,233,0.08)' },
+                { label: 'Active Alerts', value: stats.active_alerts, change: stats.active_alerts > 0 ? '!' : 'ok', up: stats.active_alerts === 0, color: '#f59e0b', icon: <AlertTriangle size={20} color="#f59e0b" />, bg: 'rgba(245,158,11,0.08)' },
+                { label: 'Security Score', value: `${stats.security_score}%`, change: 'AI', up: stats.security_score >= 80, color: '#8b5cf6', icon: <Lock size={20} color="#8b5cf6" />, bg: 'rgba(139,92,246,0.08)' },
               ].map((stat, i) => (
                 <div key={i} style={styles.statCard}>
                   <div style={styles.statTop}>
@@ -210,7 +227,7 @@ export default function App() {
                   <div style={styles.chartTitle}>Real‑Time Network Traffic</div>
                 </div>
                 <ResponsiveContainer width="100%" height={200}>
-                  <AreaChart data={trafficData}>
+                  <AreaChart data={trafficData.length ? trafficData : [{ time: '--', normal: 0, threats: 0 }]}>
                     <defs>
                       <linearGradient id="normal" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#00ff88" stopOpacity={0.15} />
@@ -248,7 +265,9 @@ export default function App() {
                 <div style={styles.chartHeader}>
                   <div style={styles.chartTitle}>Recent Alerts</div>
                 </div>
-                {alerts.map(alert => (
+                {alerts.length === 0 ? (
+                  <div style={{ color: '#aaa', fontSize: 13, padding: '12px 0' }}>No active alerts</div>
+                ) : alerts.map(alert => (
                   <div key={alert.id} style={styles.alertRow}>
                     <span style={{ fontSize: 16 }}>{alert.icon}</span>
                     <div style={{ flex: 1 }}>
@@ -262,7 +281,9 @@ export default function App() {
                 <div style={styles.chartHeader}>
                   <div style={styles.chartTitle}>Network Devices</div>
                 </div>
-                {devices.map((dev, i) => (
+                {devices.length === 0 ? (
+                  <div style={{ color: '#aaa', fontSize: 13, padding: '12px 0' }}>Waiting for agent data…</div>
+                ) : devices.map((dev, i) => (
                   <div key={i} style={styles.deviceRow}>
                     <div style={{ ...styles.deviceStatus, background: dev.status === 'safe' ? '#00ff88' : dev.status === 'warning' ? '#f59e0b' : '#ef4444' }} />
                     <div style={{ flex: 1 }}>
@@ -283,7 +304,7 @@ export default function App() {
 
   return (
     <div style={styles.app}>
-      <Sidebar activeNav={activeNav} setActiveNav={setActiveNav} currentUser={currentUser} onLogout={handleLogout} />
+      <Sidebar activeNav={activeNav} setActiveNav={setActiveNav} currentUser={currentUser} onLogout={handleLogout} alertCount={stats.active_alerts} />
       <div style={styles.main}>
         {renderContent()}
       </div>
