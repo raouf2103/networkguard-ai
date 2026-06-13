@@ -8,6 +8,7 @@ import {
   BarChart2, Bell, Server, Cloud, Terminal, Target
 } from 'lucide-react';
 import { API_BASE_URL, saveSession } from './api';
+import { useLanguage } from './i18n';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -217,6 +218,7 @@ function PricingModal({ dark, onClose }) {
 
 // ==================== MAIN COMPONENT (LUXURY CINEMATIC - FIXED) ====================
 export default function Login3D({ onLogin }) {
+  const { language, t } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -238,7 +240,12 @@ export default function Login3D({ onLogin }) {
 
   // Typing effect
   useEffect(() => {
-    const words = ['NetworkGuard AI.', 'Cybersécurité IA.', 'Protection 24/7.', 'Intelligence totale.'];
+    const wordsByLanguage = {
+      fr: ['NetworkGuard AI.', 'Cybersécurité IA.', 'Protection 24/7.', 'Intelligence totale.'],
+      en: ['NetworkGuard AI.', 'AI Cybersecurity.', '24/7 Protection.', 'Total intelligence.'],
+      ar: ['NetworkGuard AI.', 'أمن ذكي.', 'حماية 24/7.', 'ذكاء كامل.'],
+    };
+    const words = wordsByLanguage[language] || wordsByLanguage.fr;
     let ci = 0, del = false, wi = 0;
     const iv = setInterval(() => {
       const word = words[wi];
@@ -253,7 +260,7 @@ export default function Login3D({ onLogin }) {
       }
     }, del ? 30 : 70);
     return () => clearInterval(iv);
-  }, []);
+  }, [language]);
 
   // SMOOTH ZOOM ON BACKGROUND using scroll event (no ScrollTrigger issues)
   useEffect(() => {
@@ -306,7 +313,7 @@ export default function Login3D({ onLogin }) {
     setError('');
     if (!email || !password) {
       setGlitch(true); setTimeout(() => setGlitch(false), 350);
-      setError('Veuillez remplir tous les champs');
+      setError(t('login.fillAll'));
       return;
     }
     setLoading(true);
@@ -325,14 +332,14 @@ export default function Login3D({ onLogin }) {
         });
         const status = await statusRes.json();
         if (!statusRes.ok) {
-          setError(status.detail || 'Session invalide. Veuillez vous reconnecter.');
+          setError(status.detail || t('login.invalidSession'));
           setLoading(false);
           return;
         }
         if (!status.can_access) {
           const daysLeft = Number(status.days_left);
           const expiredDays = Number.isFinite(daysLeft) ? Math.abs(daysLeft) : 0;
-          setError(`Abonnement expiré depuis ${expiredDays} jours.`);
+          setError(t('login.expired', { days: expiredDays }));
           setLoading(false);
           return;
         }
@@ -340,11 +347,11 @@ export default function Login3D({ onLogin }) {
         onLogin(data.user);
       } else {
         setGlitch(true); setTimeout(() => setGlitch(false), 350);
-        setError(data.detail || 'Identifiants incorrects');
+        setError(data.detail || t('login.incorrect'));
       }
     } catch (e) {
       setGlitch(true); setTimeout(() => setGlitch(false), 350);
-      setError('Serveur hors ligne');
+      setError(t('login.offline'));
     }
     setLoading(false);
   };
@@ -398,24 +405,24 @@ export default function Login3D({ onLogin }) {
         </div>
         <div style={{ display: 'flex', gap: 32, alignItems: 'center' }}>
           {[
-            { label: 'Fonctionnalités', ref: featuresRef },
-            { label: 'Statistiques', ref: statsRef },
-            { label: 'Fonctionnement', ref: howRef },
-            { label: 'Tarifs', action: () => setShowPricing(true) },
-            { label: 'Témoignages', ref: testimonialsRef },
+            { label: t('nav.features'), ref: featuresRef },
+            { label: t('nav.stats'), ref: statsRef },
+            { label: t('nav.how'), ref: howRef },
+            { label: t('nav.pricing'), action: () => setShowPricing(true) },
+            { label: t('nav.testimonials'), ref: testimonialsRef },
           ].map((item, i) => (
             <span key={i} onClick={() => item.ref ? scrollTo(item.ref) : item.action?.()} style={{ color: colors.link, fontSize: 15, cursor: 'pointer', fontWeight: 500, transition: 'color 0.2s' }} onMouseEnter={e => e.target.style.color = colors.primary} onMouseLeave={e => e.target.style.color = colors.link}>
               {item.label}
             </span>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <button onClick={() => setDark(!dark)} style={{ width: 38, height: 38, borderRadius: 12, background: `${colors.primary}10`, border: `1px solid ${colors.primary}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+          <button onClick={() => setDark(!dark)} style={{ width: 38, height: 38, borderRadius: 12, background: `${colors.primary}10`, border: `1px solid ${colors.primary}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}>
             {dark ? <Sun size={18} color={colors.accent} /> : <Moon size={18} color={colors.link} />}
           </button>
-          <span style={{ color: colors.link, fontSize: 15, cursor: 'pointer', fontWeight: 600 }} onClick={() => scrollTo(heroRef)}>Se connecter</span>
+          <span style={{ color: colors.link, fontSize: 15, cursor: 'pointer', fontWeight: 600 }} onClick={() => scrollTo(heroRef)}>{t('nav.login')}</span>
           <button onClick={() => setShowPricing(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, background: colors.btnBg, color: '#fff', fontSize: 14, fontWeight: 700, padding: '10px 24px', borderRadius: 14, cursor: 'pointer', boxShadow: `0 6px 25px ${colors.primary}60`, border: 'none', fontFamily: 'inherit' }}>
-            <Zap size={16} /> Démo gratuite
+            <Zap size={16} /> {t('nav.demoFree')}
           </button>
         </div>
       </nav>
@@ -427,9 +434,9 @@ export default function Login3D({ onLogin }) {
           <div style={{ flex: 1, maxWidth: 560 }}>
             <div style={{ display: 'flex', gap: 12, marginBottom: 28 }}>
               {[
-                { ico: <Activity size={12} />, txt: 'Système actif', color: colors.secondary },
-                { ico: <Cpu size={12} />, txt: 'IA v2.0', color: colors.primary },
-                { ico: <Wifi size={12} />, txt: '99.9% Uptime', color: colors.accent },
+                { ico: <Activity size={12} />, txt: t('hero.systemActive'), color: colors.secondary },
+                { ico: <Cpu size={12} />, txt: t('hero.aiVersion'), color: colors.primary },
+                { ico: <Wifi size={12} />, txt: t('hero.uptime'), color: colors.accent },
               ].map((t, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, background: `${t.color}15`, border: `1px solid ${t.color}40`, borderRadius: 20, padding: '6px 14px', fontSize: 12, fontWeight: 700, color: t.color }}>
                   {t.ico}<span>{t.txt}</span>
@@ -437,18 +444,18 @@ export default function Login3D({ onLogin }) {
               ))}
             </div>
             <h1 style={{ fontSize: 68, fontWeight: 900, lineHeight: 1.05, letterSpacing: -2.5, marginBottom: 24 }}>
-              <span style={{ color: colors.h1 }}>La sécurité</span><br />
+              <span style={{ color: colors.h1 }}>{t('hero.titlePrefix')}</span><br />
               <span style={{ background: `linear-gradient(135deg, ${colors.primary}, ${colors.secondary}, ${colors.accent})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
                 {typed}<span style={{ animation: 'blink 1s step-end infinite', WebkitTextFillColor: colors.primary }}>|</span>
               </span>
             </h1>
-            <p style={{ fontSize: 17, color: colors.desc, lineHeight: 1.8, marginBottom: 36 }}>Protégez votre infrastructure avec notre plateforme de cybersécurité alimentée par l'IA.</p>
+            <p style={{ fontSize: 17, color: colors.desc, lineHeight: 1.8, marginBottom: 36 }}>{t('hero.description')}</p>
             <div style={{ display: 'flex', gap: 32, marginBottom: 36 }}>
               {[
-                { v: 800000, suf: '+', l: 'PME Protégées', col: colors.primary },
-                { v: 99, suf: '.9%', l: 'Précision IA', col: colors.accent },
-                { v: 1, suf: 'ms', l: 'Détection', col: colors.secondary },
-                { v: 24, suf: '/7', l: 'Surveillance', col: colors.tertiary },
+                { v: 800000, suf: '+', l: t('hero.smeProtected'), col: colors.primary },
+                { v: 99, suf: '.9%', l: t('hero.aiPrecision'), col: colors.accent },
+                { v: 1, suf: 'ms', l: t('hero.detection'), col: colors.secondary },
+                { v: 24, suf: '/7', l: t('hero.monitoring'), col: colors.tertiary },
               ].map((st, i) => (
                 <div key={i}>
                   <div style={{ fontSize: 32, fontWeight: 900, letterSpacing: -1, color: st.col }}>{(st.v).toLocaleString()}{st.suf}</div>
@@ -458,10 +465,10 @@ export default function Login3D({ onLogin }) {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
               <button onClick={() => setShowPricing(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, background: colors.btnBg, color: '#fff', fontSize: 15, fontWeight: 700, padding: '15px 32px', borderRadius: 16, cursor: 'pointer', boxShadow: `0 12px 35px ${colors.primary}50`, border: 'none' }}>
-                <Zap size={18} /> Commencer gratuitement
+                <Zap size={18} /> {t('hero.startFree')}
               </button>
               <button onClick={() => setShowDemo(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, color: colors.link, fontSize: 15, fontWeight: 600, padding: '15px 28px', borderRadius: 16, border: `1px solid ${colors.navBorder}`, background: colors.statusPill, cursor: 'pointer' }}>
-                Voir la démo <ChevronRight size={16} />
+                {t('hero.viewDemo')} <ChevronRight size={16} />
               </button>
             </div>
           </div>
@@ -471,16 +478,16 @@ export default function Login3D({ onLogin }) {
             <div style={{ position: 'absolute', top: -1, left: '15%', right: '15%', height: 2, background: colors.glowLine, borderRadius: '50%' }} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 24 }}>
               <div style={{ width: 48, height: 48, borderRadius: 20, background: `${colors.primary}18`, border: `1px solid ${colors.primary}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Shield size={24} color={colors.primary} /></div>
-              <div><div style={{ fontWeight: 800, fontSize: 18, color: colors.cTitle }}>Connexion</div><div style={{ fontSize: 12, color: colors.cSub }}>Tableau de bord IA</div></div>
+              <div><div style={{ fontWeight: 800, fontSize: 18, color: colors.cTitle }}>{t('login.title')}</div><div style={{ fontSize: 12, color: colors.cSub }}>{t('login.subtitle')}</div></div>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 5, background: `${colors.secondary}15`, border: `1px solid ${colors.secondary}30`, borderRadius: 20, padding: '5px 12px', color: colors.secondary, fontSize: 11, fontWeight: 700 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: colors.secondary, animation: 'pulse 1.5s infinite' }} /> Sécurisé
+                <div style={{ width: 6, height: 6, borderRadius: '50%', background: colors.secondary, animation: 'pulse 1.5s infinite' }} /> {t('login.secured')}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
               {[
-                { ico: <Activity size={10} />, txt: 'IA Active', col: colors.secondary },
-                { ico: <Cpu size={10} />, txt: '47 scans', col: colors.accent },
-                { ico: <Globe size={10} />, txt: 'En ligne', col: colors.primary },
+                { ico: <Activity size={10} />, txt: t('login.aiActive'), col: colors.secondary },
+                { ico: <Cpu size={10} />, txt: t('login.scans'), col: colors.accent },
+                { ico: <Globe size={10} />, txt: t('login.online'), col: colors.primary },
               ].map((p, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${p.col}40`, borderRadius: 20, padding: '5px 12px', fontSize: 11, fontWeight: 700, color: p.col, background: `${p.col}10` }}>
                   {p.ico}<span>{p.txt}</span>
@@ -489,29 +496,29 @@ export default function Login3D({ onLogin }) {
             </div>
             <div style={{ height: 1, background: colors.divider, marginBottom: 20 }} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div><label style={{ fontSize: 13, fontWeight: 600, color: colors.lbl, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><User size={12} /> Email</label><input style={{ width: '100%', background: colors.inpBg, border: `1px solid ${colors.inpBorder}`, borderRadius: 14, padding: '14px 16px', color: colors.inpColor, fontSize: 14, fontFamily: 'inherit', transition: 'all 0.3s' }} type="email" placeholder="admin@networkguard.dz" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} /></div>
-              <div><label style={{ fontSize: 13, fontWeight: 600, color: colors.lbl, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><Lock size={12} /> Mot de passe</label><div style={{ position: 'relative' }}><input style={{ width: '100%', background: colors.inpBg, border: `1px solid ${colors.inpBorder}`, borderRadius: 14, padding: '14px 44px 14px 16px', color: colors.inpColor, fontSize: 14, fontFamily: 'inherit' }} type={showPass ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} /><div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', cursor: 'pointer' }} onClick={() => setShowPass(!showPass)}>{showPass ? <EyeOff size={16} color={colors.lbl} /> : <Eye size={16} color={colors.lbl} />}</div></div></div>
+              <div><label style={{ fontSize: 13, fontWeight: 600, color: colors.lbl, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><User size={12} /> {t('login.email')}</label><input style={{ width: '100%', background: colors.inpBg, border: `1px solid ${colors.inpBorder}`, borderRadius: 14, padding: '14px 16px', color: colors.inpColor, fontSize: 14, fontFamily: 'inherit', transition: 'all 0.3s' }} type="email" placeholder="admin@networkguard.dz" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} /></div>
+              <div><label style={{ fontSize: 13, fontWeight: 600, color: colors.lbl, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><Lock size={12} /> {t('login.password')}</label><div style={{ position: 'relative' }}><input style={{ width: '100%', background: colors.inpBg, border: `1px solid ${colors.inpBorder}`, borderRadius: 14, padding: '14px 44px 14px 16px', color: colors.inpColor, fontSize: 14, fontFamily: 'inherit' }} type={showPass ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} /><div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', cursor: 'pointer' }} onClick={() => setShowPass(!showPass)}>{showPass ? <EyeOff size={16} color={colors.lbl} /> : <Eye size={16} color={colors.lbl} />}</div></div></div>
               {error && <div style={{ background: colors.errBg, border: `1px solid ${colors.errBc}`, borderRadius: 12, padding: '12px 16px', color: '#ff4444', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>⚠ {error}</div>}
               <button style={{ background: colors.btnBg, border: 'none', borderRadius: 16, padding: '16px', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', boxShadow: `0 12px 35px ${colors.primary}60`, transition: 'all 0.2s' }} onClick={go} disabled={loading}>
-                {loading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}><div style={{ height: 4, width: '100%', borderRadius: 2, background: 'linear-gradient(90deg,rgba(255,255,255,0.3),#fff,rgba(255,255,255,0.3))', backgroundSize: '200% 100%', animation: 'shimmer 1s linear infinite' }} /><span style={{ fontSize: 12, letterSpacing: 1 }}>VÉRIFICATION...</span></div> : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={16} /> Accéder au système <ArrowRight size={16} /></span>}
+                {loading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}><div style={{ height: 4, width: '100%', borderRadius: 2, background: 'linear-gradient(90deg,rgba(255,255,255,0.3),#fff,rgba(255,255,255,0.3))', backgroundSize: '200% 100%', animation: 'shimmer 1s linear infinite' }} /><span style={{ fontSize: 12, letterSpacing: 1 }}>{t('login.verifying')}</span></div> : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={16} /> {t('login.submit')} <ArrowRight size={16} /></span>}
               </button>
             </div>
-            <div style={{ textAlign: 'center', marginTop: 18, color: colors.hint, fontSize: 11 }}>demo: admin@networkguard.dz / admin123</div>
+            <div style={{ textAlign: 'center', marginTop: 18, color: colors.hint, fontSize: 11 }}>{t('login.demoHint')}</div>
           </div>
         </section>
 
         {/* Features Section */}
         <section ref={featuresRef} style={{ padding: '120px 60px' }}>
-          <h2 style={{ textAlign: 'center', fontSize: 42, fontWeight: 800, color: colors.brand, marginBottom: 16 }}>Pourquoi NetworkGuard ?</h2>
-          <p style={{ textAlign: 'center', color: colors.link, maxWidth: 650, margin: '0 auto 70px', fontSize: 17 }}>Une plateforme IA tout-en-un pour protéger votre entreprise des cybermenaces.</p>
+          <h2 style={{ textAlign: 'center', fontSize: 42, fontWeight: 800, color: colors.brand, marginBottom: 16 }}>{t('features.title')}</h2>
+          <p style={{ textAlign: 'center', color: colors.link, maxWidth: 650, margin: '0 auto 70px', fontSize: 17 }}>{t('features.subtitle')}</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 30 }}>
             {[
-              { icon: Target, title: 'Détection proactive', desc: 'Identifiez les menaces avant qu\'elles n\'impactent votre réseau.' },
-              { icon: Bell, title: 'Alertes en temps réel', desc: 'SMS, email, notification mobile – ne manquez aucune menace.' },
-              { icon: Cpu, title: 'IA adaptative', desc: 'Notre moteur apprend en continu pour contrer les nouvelles attaques.' },
-              { icon: Shield, title: 'Protection multicouche', desc: 'Firewall, IDS/IPS, anti-malware intégrés.' },
-              { icon: Lock, title: 'Chiffrement avancé', desc: 'Données chiffrées de bout en bout.' },
-              { icon: BarChart2, title: 'Rapports détaillés', desc: 'Tableaux de bord pour suivre votre sécurité en un coup d’œil.' },
+              { icon: Target, title: t('features.proactive.title'), desc: t('features.proactive.desc') },
+              { icon: Bell, title: t('features.alerts.title'), desc: t('features.alerts.desc') },
+              { icon: Cpu, title: t('features.ai.title'), desc: t('features.ai.desc') },
+              { icon: Shield, title: t('features.layers.title'), desc: t('features.layers.desc') },
+              { icon: Lock, title: t('features.encryption.title'), desc: t('features.encryption.desc') },
+              { icon: BarChart2, title: t('features.reports.title'), desc: t('features.reports.desc') },
             ].map((feat, i) => <FeatureCard key={i} {...feat} index={i} dark={dark} />)}
           </div>
         </section>
@@ -528,20 +535,20 @@ export default function Login3D({ onLogin }) {
 
         {/* How it works */}
         <section ref={howRef} style={{ padding: '120px 60px' }}>
-          <h2 style={{ textAlign: 'center', color: colors.brand, fontSize: 36, fontWeight: 800, marginBottom: 60 }}>Comment ça marche ?</h2>
+          <h2 style={{ textAlign: 'center', color: colors.brand, fontSize: 36, fontWeight: 800, marginBottom: 60 }}>{t('how.title')}</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 50 }}>
             {[
-              { icon: User, title: 'Inscrivez-vous', desc: 'Créez votre compte en 30 secondes.' },
-              { icon: Server, title: 'Connectez vos appareils', desc: 'Ajoutez serveurs, postes, IoT.' },
-              { icon: Shield, title: 'Activez la protection', desc: 'Lancez l’analyse IA en un clic.' },
-              { icon: Bell, title: 'Recevez des alertes', desc: 'Soyez notifié en temps réel.' },
+              { icon: User, title: t('how.signup.title'), desc: t('how.signup.desc') },
+              { icon: Server, title: t('how.devices.title'), desc: t('how.devices.desc') },
+              { icon: Shield, title: t('how.protect.title'), desc: t('how.protect.desc') },
+              { icon: Bell, title: t('how.alerts.title'), desc: t('how.alerts.desc') },
             ].map((step, i) => <HowItWorksStep key={i} {...step} dark={dark} index={i} />)}
           </div>
         </section>
 
         {/* Testimonials */}
         <section ref={testimonialsRef} style={{ padding: '100px 60px', background: dark ? 'rgba(5,5,20,0.6)' : 'rgba(240,244,252,0.6)', backdropFilter: 'blur(20px)' }}>
-          <h2 style={{ textAlign: 'center', color: colors.brand, marginBottom: 50, fontSize: 36, fontWeight: 800 }}>Ils nous font confiance</h2>
+          <h2 style={{ textAlign: 'center', color: colors.brand, marginBottom: 50, fontSize: 36, fontWeight: 800 }}>{t('testimonials.title')}</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 30 }}>
             {[
               { quote: 'NetworkGuard a sauvé notre infrastructure lors d\'une attaque DDoS.', author: 'CTO, Algerian Cloud' },
@@ -554,8 +561,8 @@ export default function Login3D({ onLogin }) {
         {/* Footer */}
         <footer style={{ padding: '50px 60px', borderTop: `1px solid ${colors.navBorder}`, background: colors.nav, backdropFilter: 'blur(20px)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 30 }}>
-            <div><div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}><Shield size={22} color={colors.primary} /><span style={{ fontWeight: 800, fontSize: 18, color: colors.brand }}>NetworkGuard</span></div><p style={{ color: colors.link }}>© 2025 Tous droits réservés.</p></div>
-            <div style={{ display: 'flex', gap: 40 }}><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>Produit</h4><p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>Fonctionnalités</p><p style={{ color: colors.link, cursor: 'pointer' }}>Tarifs</p></div><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>Société</h4><p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>À propos</p><p style={{ color: colors.link, cursor: 'pointer' }}>Blog</p></div><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>Contact</h4><div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}><Mail size={14} /> contact@networkguard.dz</div><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Phone size={14} /> +213 555 12 34 56</div></div></div>
+            <div><div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}><Shield size={22} color={colors.primary} /><span style={{ fontWeight: 800, fontSize: 18, color: colors.brand }}>NetworkGuard</span></div><p style={{ color: colors.link }}>{t('footer.rights')}</p></div>
+            <div style={{ display: 'flex', gap: 40 }}><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.product')}</h4><p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>{t('nav.features')}</p><p style={{ color: colors.link, cursor: 'pointer' }}>{t('nav.pricing')}</p></div><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.company')}</h4><p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>{t('footer.about')}</p><p style={{ color: colors.link, cursor: 'pointer' }}>{t('footer.blog')}</p></div><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.contact')}</h4><div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}><Mail size={14} /> contact@networkguard.dz</div><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Phone size={14} /> +213 555 12 34 56</div></div></div>
           </div>
         </footer>
       </main>

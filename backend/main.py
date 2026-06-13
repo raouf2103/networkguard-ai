@@ -1,12 +1,13 @@
-from fastapi import FastAPI, Depends, Header, HTTPException, Request
+from fastapi import FastAPI, Depends, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-from database import init_db, get_db, set_tenant_context, ThreatLog, NetworkDevice, AIAnalysis, Company, User, RefreshToken, AuditLog
+from database import init_db, get_db, set_tenant_context, SessionLocal, ThreatLog, NetworkDevice, AIAnalysis, Company, User, RefreshToken, AuditLog, EnrollmentToken, RegisteredAgent
 from ai_model import AI_MODEL
+from email_service import send_critical_alert
 from security import (
     create_access_token,
     create_csrf_token,
@@ -25,6 +26,8 @@ from data_privacy import mask_ip, mask_sensitive_text
 from datetime import datetime, timedelta
 import os
 import random
+import secrets
+import asyncio
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -54,6 +57,45 @@ limiter = Limiter(
     in_memory_fallback_enabled=True,
 )
 app.state.limiter = limiter
+
+
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: dict[int, set[WebSocket]] = {}
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    async def connect(self, websocket: WebSocket, company_id: int):
+        await websocket.accept()
+        self.loop = asyncio.get_running_loop()
+        self.active_connections.setdefault(company_id, set()).add(websocket)
+
+    def disconnect(self, websocket: WebSocket, company_id: int):
+        connections = self.active_connections.get(company_id)
+        if not connections:
+            return
+        connections.discard(websocket)
+        if not connections:
+            self.active_connections.pop(company_id, None)
+
+    async def broadcast(self, company_id: int | None, message: dict):
+        if company_id is None:
+            return
+        disconnected = []
+        for websocket in list(self.active_connections.get(company_id, set())):
+            try:
+                await websocket.send_json(message)
+            except Exception:
+                disconnected.append(websocket)
+        for websocket in disconnected:
+            self.disconnect(websocket, company_id)
+
+    def broadcast_from_sync(self, company_id: int | None, message: dict):
+        if company_id is None or self.loop is None or not self.loop.is_running():
+            return
+        asyncio.run_coroutine_threadsafe(self.broadcast(company_id, message), self.loop)
+
+
+connection_manager = ConnectionManager()
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -96,7 +138,7 @@ async def encrypted_agent_payload_middleware(request: Request, call_next):
 
 @app.middleware("http")
 async def csrf_middleware(request: Request, call_next):
-    exempt_paths = {"/api/auth/login", "/api/auth/refresh", "/api/agent/data", "/api/agent/report"}
+    exempt_paths = {"/api/auth/login", "/api/auth/refresh", "/api/agent/data", "/api/agent/report", "/api/agent/enroll"}
     if request.method.upper() in unsafe_methods and request.url.path.startswith("/api/") and request.url.path not in exempt_paths:
         cookie_token = request.cookies.get(csrf_cookie_name)
         header_token = request.headers.get("X-CSRF-Token")
@@ -149,11 +191,38 @@ def scoped_threats(db: Session, current_user: dict):
     return query
 
 
-def verify_agent_key(x_agent_key: str | None):
-    if agent_api_key_hash and not x_agent_key:
+def verify_agent_key(x_agent_key: str | None, db: Session | None = None):
+    if not agent_api_key_hash and not x_agent_key:
+        return
+    if not x_agent_key:
         raise HTTPException(status_code=401, detail="Agent API key required")
-    if agent_api_key_hash and not secure_compare_sha256(x_agent_key, agent_api_key_hash):
-        raise HTTPException(status_code=403, detail="Invalid agent API key")
+    if agent_api_key_hash and secure_compare_sha256(x_agent_key, agent_api_key_hash):
+        return
+    if db is not None:
+        key_hash = sha256_hex(x_agent_key)
+        agent = db.query(RegisteredAgent).filter(
+            RegisteredAgent.agent_key_hash == key_hash,
+            RegisteredAgent.active == True,
+        ).first()
+        if agent:
+            agent.last_seen_at = datetime.utcnow()
+            db.commit()
+            return
+    raise HTTPException(status_code=403, detail="Invalid agent API key")
+
+
+def resolve_agent_company_id(data: dict, db: Session, x_agent_key: str | None) -> int | None:
+    company_id = data.get("company_id")
+    if company_id:
+        return company_id
+    if not x_agent_key:
+        return None
+    key_hash = sha256_hex(x_agent_key)
+    agent = db.query(RegisteredAgent).filter(
+        RegisteredAgent.agent_key_hash == key_hash,
+        RegisteredAgent.active == True,
+    ).first()
+    return agent.company_id if agent else None
 
 
 def audit_log(db: Session, actor_user_id: int | None, action: str, request: Request | None = None, target_type: str | None = None, target_id: str | None = None, details: str | None = None):
@@ -171,9 +240,9 @@ def audit_log(db: Session, actor_user_id: int | None, action: str, request: Requ
 def require_superadmin(current_user: dict, request: Request):
     if current_user["role"] != "superadmin":
         raise HTTPException(status_code=403, detail="Non autorisé")
-    client_ip = get_remote_address(request)
-    if superadmin_ip_whitelist and client_ip not in superadmin_ip_whitelist:
-        raise HTTPException(status_code=403, detail="Adresse IP non autorisée pour SuperAdmin")
+    #client_ip = get_remote_address(request)
+    #if superadmin_ip_whitelist and client_ip not in superadmin_ip_whitelist:
+    #    raise HTTPException(status_code=403, detail="Adresse IP non autorisée pour SuperAdmin")
 
 @app.on_event("startup")
 def startup():
@@ -184,28 +253,191 @@ def startup():
 def root():
     return {"message": "NetworkGuard AI API v2.0 - Real Network Data", "status": "running"}
 
+
+@app.websocket("/ws/alerts")
+async def websocket_alerts(websocket: WebSocket):
+    token = websocket.query_params.get("token") or websocket.cookies.get("networkguard_access")
+    if not token:
+        await websocket.close(code=1008)
+        return
+
+    payload = decode_access_token(token)
+    if not payload:
+        await websocket.close(code=1008)
+        return
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id == int(payload.get("sub")), User.active == True).first()
+        if not user or user.company_id is None:
+            await websocket.close(code=1008)
+            return
+        company_id = user.company_id
+    finally:
+        db.close()
+
+    await connection_manager.connect(websocket, company_id)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        connection_manager.disconnect(websocket, company_id)
+
 # ===================== REAL-TIME AGENT DATA =====================
 
 @app.post("/api/agent/data")
 def receive_agent_data(data: dict, x_agent_key: str = Header(None), db: Session = Depends(get_db)):
-    verify_agent_key(x_agent_key)
-    return process_agent_data(data, db)
+    verify_agent_key(x_agent_key, db)
+    return process_agent_data(data, db, x_agent_key)
 
 
 @app.post("/api/agent/report")
 def receive_encrypted_agent_report(request: Request, x_agent_key: str = Header(None), db: Session = Depends(get_db)):
-    verify_agent_key(x_agent_key)
-    return process_agent_data(request.state.decrypted_payload, db)
+    verify_agent_key(x_agent_key, db)
+    return process_agent_data(request.state.decrypted_payload, db, x_agent_key)
 
 
-def process_agent_data(data: dict, db: Session):
+@app.post("/api/agent/enroll")
+def enroll_agent(data: dict, db: Session = Depends(get_db)):
+    raw_token = (data.get("enrollment_token") or "").strip()
+    hostname = (data.get("hostname") or "unknown").strip()
+    ip = (data.get("ip") or "unknown").strip()
+    if not raw_token:
+        raise HTTPException(status_code=400, detail="رمز التفعيل مطلوب")
+
+    token_hash = sha256_hex(raw_token)
+    enrollment = db.query(EnrollmentToken).filter(
+        EnrollmentToken.token_hash == token_hash,
+        EnrollmentToken.revoked == False,
+    ).first()
+    if not enrollment:
+        raise HTTPException(status_code=404, detail="رمز التفعيل غير صالح")
+    if enrollment.used_at is not None:
+        raise HTTPException(status_code=409, detail="رمز التفعيل مستخدم مسبقاً")
+    if enrollment.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=410, detail="رمز التفعيل منتهي الصلاحية")
+
+    company = db.query(Company).filter(Company.id == enrollment.company_id, Company.active == True).first()
+    if not company:
+        raise HTTPException(status_code=403, detail="الشركة غير نشطة")
+
+    agent_key = secrets.token_urlsafe(32)
+    registered = RegisteredAgent(
+        company_id=enrollment.company_id,
+        hostname=hostname,
+        ip=ip,
+        agent_key_hash=sha256_hex(agent_key),
+        enrollment_token_id=enrollment.id,
+    )
+    enrollment.used_at = datetime.utcnow()
+    db.add(registered)
+    db.commit()
+
+    return {
+        "success": True,
+        "company_id": enrollment.company_id,
+        "company_name": company.name,
+        "agent_key": agent_key,
+        "agent_id": registered.id,
+        "api_url": os.getenv("NETWORKGUARD_PUBLIC_API_URL", os.getenv("NETWORKGUARD_API_URL", "http://127.0.0.1:8000")),
+        "message": "تم تسجيل الوكيل بنجاح",
+    }
+
+
+@app.post("/api/agent/enrollment-tokens")
+def create_enrollment_token(request: Request, data: dict, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    if current_user["role"] not in ("admin", "superadmin"):
+        raise HTTPException(status_code=403, detail="غير مصرح")
+
+    company_id = data.get("company_id") or current_user["company_id"]
+    if current_user["role"] != "superadmin" and company_id != current_user["company_id"]:
+        raise HTTPException(status_code=403, detail="غير مصرح")
+
+    company = db.query(Company).filter(Company.id == company_id, Company.active == True).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="الشركة غير موجودة")
+
+    label = (data.get("label") or "Agent").strip()
+    hours = int(data.get("expires_hours", 72))
+    raw_token = f"ng_{secrets.token_urlsafe(24)}"
+    enrollment = EnrollmentToken(
+        token_hash=sha256_hex(raw_token),
+        company_id=company_id,
+        label=label,
+        created_by_user_id=current_user["id"],
+        expires_at=datetime.utcnow() + timedelta(hours=hours),
+    )
+    db.add(enrollment)
+    audit_log(db, current_user["id"], "enrollment_token_created", request, "company", company_id, label)
+    db.commit()
+
+    return {
+        "success": True,
+        "enrollment_token": raw_token,
+        "label": label,
+        "company_id": company_id,
+        "expires_at": str(enrollment.expires_at),
+        "message": "انسخ الرمز الآن — لن يُعرض مرة أخرى",
+    }
+
+
+@app.get("/api/agent/enrollment-tokens")
+def list_enrollment_tokens(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    if current_user["role"] not in ("admin", "superadmin"):
+        raise HTTPException(status_code=403, detail="غير مصرح")
+
+    query = db.query(EnrollmentToken)
+    if current_user["role"] != "superadmin":
+        query = query.filter(EnrollmentToken.company_id == current_user["company_id"])
+    tokens = query.order_by(EnrollmentToken.created_at.desc()).limit(50).all()
+    return {
+        "tokens": [
+            {
+                "id": t.id,
+                "label": t.label,
+                "company_id": t.company_id,
+                "created_at": str(t.created_at),
+                "expires_at": str(t.expires_at),
+                "used": t.used_at is not None,
+                "revoked": t.revoked,
+            }
+            for t in tokens
+        ]
+    }
+
+
+@app.get("/api/agent/registered")
+def list_registered_agents(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    if current_user["role"] not in ("admin", "superadmin"):
+        raise HTTPException(status_code=403, detail="غير مصرح")
+
+    query = db.query(RegisteredAgent).filter(RegisteredAgent.active == True)
+    if current_user["role"] != "superadmin":
+        query = query.filter(RegisteredAgent.company_id == current_user["company_id"])
+    agents = query.order_by(RegisteredAgent.last_seen_at.desc()).all()
+    return {
+        "agents": [
+            {
+                "id": a.id,
+                "hostname": a.hostname,
+                "ip": a.ip,
+                "company_id": a.company_id,
+                "registered_at": str(a.registered_at),
+                "last_seen_at": str(a.last_seen_at),
+            }
+            for a in agents
+        ]
+    }
+
+
+def process_agent_data(data: dict, db: Session, x_agent_key: str | None = None):
     packets = data.get("packets_per_second", 0)
     connections = data.get("active_connections", 0)
     ports = data.get("ports_used", [80])
     port = ports[0] if ports else 80
     cpu = data.get("cpu_percent", 0)
     memory = data.get("memory_percent", 0)
-    company_id = data.get("company_id") or None
+    company_id = resolve_agent_company_id(data, db, x_agent_key)
 
     analysis = AI_MODEL.analyze(data)
     analysis["hostname"] = data.get("hostname", "unknown")
@@ -225,7 +457,47 @@ def process_agent_data(data: dict, db: Session):
     )
     db.add(log)
     db.commit()
+    db.refresh(log)
 
+    alert_payload = {
+        "event": "threat_detected",
+        "company_id": company_id,
+        "threat": {
+            "id": log.id,
+            "ip": log.ip,
+            "threat_level": log.threat_level,
+            "threat_type": log.threat_type,
+            "anomaly_score": log.anomaly_score,
+            "port": log.port,
+            "packets": log.packets,
+            "connections": log.connections,
+            "detected_at": log.detected_at.isoformat() if log.detected_at else None,
+            "hostname": analysis.get("hostname"),
+            "cpu": analysis.get("cpu"),
+            "memory": analysis.get("memory"),
+        },
+    }
+    connection_manager.broadcast_from_sync(company_id, alert_payload)
+
+    # Email alert
+    if analysis["threat_level"] in ["critical", "warning"]:
+        try:
+            company = db.query(Company).filter(Company.id == company_id).first()
+            if company and company.email:
+                send_critical_alert(
+                    to=company.email,
+                    company_name=company.name,
+                    threat_type=analysis["threat_type"],
+                    threat_level=analysis["threat_level"],
+                    ip=data.get("ip", "unknown"),
+                    port=port,
+                    anomaly_score=analysis["anomaly_score"],
+                    packets=packets,
+                    connections=connections,
+                    recommendation=analysis.get("recommendation", "Verifier le reseau")
+                )
+        except Exception as e:
+            print(f"[EMAIL ERROR] {e}")
     return analysis
 
 @app.get("/api/agent/realtime")

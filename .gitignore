@@ -3,7 +3,12 @@ __pycache__/
 *.py[cod]
 backend/venv/
 backend/.env
+backend/.env.docker
 backend/networkguard.db
+backend/agent_config.json
+backend/dist/
+backend/build/
+backend/*.spec
 
 # Data and model artifacts
 backend/dataset/

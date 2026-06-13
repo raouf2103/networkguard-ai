@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Activity, Cpu, AlertTriangle, Shield, RefreshCw, Database, CheckCircle, XCircle, Key, Copy, Server } from 'lucide-react';
 import { apiFetch } from './api';
+import { LOCALE_BY_LANG, useLanguage } from './i18n';
 
 export default function AgentPage() {
+  const { language, t } = useLanguage();
   const [threats, setThreats] = useState([]);
   const [loading, setLoading] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(null);
@@ -13,48 +15,24 @@ export default function AgentPage() {
   const [registeredAgents, setRegisteredAgents] = useState([]);
   const [tokenLoading, setTokenLoading] = useState(false);
   const intervalRef = useRef(null);
+  const locale = LOCALE_BY_LANG[language] || 'fr-FR';
 
   const fetchData = async () => {
     setLoading(true);
     setError(null);
     try {
-      // 🔥 ONLY CHANGE: added cache‑busting timestamp
       const res = await apiFetch(`/api/agent/realtime?t=${Date.now()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setThreats(data.real_threats || []);
-      setLastUpdate(new Date().toLocaleTimeString('en-US'));
+      setLastUpdate(new Date().toLocaleTimeString(locale));
     } catch (err) {
       console.error('Fetch error:', err);
-      setError('Cannot reach backend. Make sure it is running.');
+      setError(t('agent.backendError'));
     } finally {
       setLoading(false);
     }
   };
-
-  const handleRefresh = () => {
-    fetchData();
-  };
-
-  const toggleAutoRefresh = () => {
-    setAutoRefresh(prev => !prev);
-  };
-
-  useEffect(() => {
-    if (autoRefresh) {
-      intervalRef.current = setInterval(() => {
-        fetchData();
-      }, 10000);
-      return () => {
-        if (intervalRef.current) clearInterval(intervalRef.current);
-      };
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    }
-  }, [autoRefresh]);
 
   const fetchAgents = async () => {
     try {
@@ -83,7 +61,7 @@ export default function AgentPage() {
       setNewToken(data.enrollment_token);
       await fetchAgents();
     } catch (err) {
-      setError(err.message || 'Cannot create enrollment token');
+      setError(err.message || t('agent.backendError'));
     } finally {
       setTokenLoading(false);
     }
@@ -99,9 +77,22 @@ export default function AgentPage() {
   };
 
   useEffect(() => {
+    if (autoRefresh) {
+      intervalRef.current = setInterval(fetchData, 10000);
+      return () => {
+        if (intervalRef.current) clearInterval(intervalRef.current);
+      };
+    }
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  }, [autoRefresh, language]);
+
+  useEffect(() => {
     fetchData();
     fetchAgents();
-  }, []);
+  }, [language]);
 
   const getLevelColor = (level) => {
     if (level === 'critical') return '#ff4d4d';
@@ -118,32 +109,31 @@ export default function AgentPage() {
   };
 
   const getLevelLabel = (level) => {
-    if (level === 'critical') return 'CRITICAL';
-    if (level === 'warning') return 'WARNING';
-    if (level === 'info') return 'INFO';
-    return 'NORMAL';
+    const key = `level.${level}`;
+    const translated = t(key);
+    return translated !== key ? translated.toUpperCase() : level?.toUpperCase();
   };
 
   return (
     <div style={s.page}>
       <div style={s.header}>
         <div>
-          <div style={s.title}>Network Agent — Real‑Time Monitoring</div>
+          <div style={s.title}>{t('agent.title')}</div>
           <div style={s.sub}>
-            {lastUpdate ? `Last update: ${lastUpdate}` : 'Waiting for data...'}
+            {lastUpdate ? t('agent.lastUpdate', { time: lastUpdate }) : t('agent.waiting')}
           </div>
         </div>
         <div style={s.actions}>
           <button
             style={{ ...s.btn, background: autoRefresh ? 'rgba(0,255,136,0.15)' : 'rgba(255,255,255,0.05)', borderColor: autoRefresh ? '#00ff88' : '#333', color: autoRefresh ? '#00ff88' : '#ccc' }}
-            onClick={toggleAutoRefresh}
+            onClick={() => setAutoRefresh((prev) => !prev)}
           >
             <Activity size={14} />
-            {autoRefresh ? 'AUTO ON' : 'AUTO OFF'}
+            {autoRefresh ? t('agent.autoOn') : t('agent.autoOff')}
           </button>
-          <button style={s.btnPrimary} onClick={handleRefresh} disabled={loading}>
+          <button style={s.btnPrimary} onClick={fetchData} disabled={loading}>
             <RefreshCw size={14} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
-            {loading ? 'Refreshing...' : 'Refresh'}
+            {loading ? t('agent.refreshing') : t('common.refresh')}
           </button>
         </div>
       </div>
@@ -157,32 +147,32 @@ export default function AgentPage() {
       <div style={s.enrollCard}>
         <div style={s.cardTitle}>
           <Key size={16} color="#00ff88" />
-          تفعيل وكيل جديد (Enrollment)
+          {t('agent.enrollTitle')}
         </div>
-        <p style={s.enrollHelp}>
-          أنشئ رمزاً، ثم شغّل <code style={s.code}>NetworkGuardAgent.exe</code> أو <code style={s.code}>python agent.py</code> والصق الرمز عند الطلب.
-        </p>
+        <p style={s.enrollHelp}>{t('agent.enrollHelp')}</p>
         <div style={s.enrollRow}>
           <input
             style={s.enrollInput}
             value={tokenLabel}
             onChange={(e) => setTokenLabel(e.target.value)}
-            placeholder="اسم الجهاز (مثال: Serveur Compta)"
+            placeholder={t('agent.devicePlaceholder')}
           />
           <button style={s.btnPrimary} onClick={createEnrollmentToken} disabled={tokenLoading}>
-            {tokenLoading ? 'جاري الإنشاء...' : 'إنشاء رمز تفعيل'}
+            {tokenLoading ? t('agent.creating') : t('agent.createToken')}
           </button>
         </div>
         {newToken && (
           <div style={s.tokenBox}>
-            <div style={s.tokenLabel}>انسخ الرمز الآن (يُعرض مرة واحدة):</div>
+            <div style={s.tokenLabel}>{t('agent.copyOnce')}</div>
             <div style={s.tokenValue}>{newToken}</div>
-            <button style={s.btn} onClick={copyToken}><Copy size={14} /> نسخ</button>
+            <button style={s.btn} onClick={copyToken}><Copy size={14} /> {t('agent.copy')}</button>
           </div>
         )}
         {registeredAgents.length > 0 && (
           <div style={{ marginTop: 16 }}>
-            <div style={{ ...s.cardTitle, marginBottom: 8 }}><Server size={14} /> وكلاء مسجّلون ({registeredAgents.length})</div>
+            <div style={{ ...s.cardTitle, marginBottom: 8 }}>
+              <Server size={14} /> {t('agent.registered', { count: registeredAgents.length })}
+            </div>
             {registeredAgents.slice(0, 5).map((a) => (
               <div key={a.id} style={s.agentRow}>
                 <span style={{ color: '#e0e0ff' }}>{a.hostname}</span>
@@ -198,73 +188,73 @@ export default function AgentPage() {
         <div style={s.statCard}>
           <div style={s.statIcon}><Activity size={20} color="#00ccff" /></div>
           <div style={s.statValue}>{threats.length}</div>
-          <div style={s.statLabel}>Events Detected</div>
+          <div style={s.statLabel}>{t('agent.events')}</div>
         </div>
         <div style={s.statCard}>
           <div style={s.statIcon}><AlertTriangle size={20} color="#ff4d4d" /></div>
-          <div style={s.statValue}>{threats.filter(t => t.threat_level === 'critical').length}</div>
-          <div style={s.statLabel}>Critical Threats</div>
+          <div style={s.statValue}>{threats.filter((item) => item.threat_level === 'critical').length}</div>
+          <div style={s.statLabel}>{t('agent.criticalThreats')}</div>
         </div>
         <div style={s.statCard}>
           <div style={s.statIcon}><Cpu size={20} color="#ffaa00" /></div>
-          <div style={s.statValue}>{threats.filter(t => t.threat_level === 'warning').length}</div>
-          <div style={s.statLabel}>Warnings</div>
+          <div style={s.statValue}>{threats.filter((item) => item.threat_level === 'warning').length}</div>
+          <div style={s.statLabel}>{t('agent.warnings')}</div>
         </div>
         <div style={s.statCard}>
           <div style={s.statIcon}><Shield size={20} color="#00ff88" /></div>
-          <div style={s.statValue}>{threats.filter(t => t.threat_level === 'safe').length}</div>
-          <div style={s.statLabel}>Normal Traffic</div>
+          <div style={s.statValue}>{threats.filter((item) => item.threat_level === 'safe').length}</div>
+          <div style={s.statLabel}>{t('agent.normalTraffic')}</div>
         </div>
       </div>
 
       <div style={s.summaryCard}>
         <div style={s.summaryIcon}><Database size={18} color="#a855f7" /></div>
         <div style={{ flex: 1 }}>
-          <div style={s.summaryTitle}>AI Real‑Time Analysis</div>
+          <div style={s.summaryTitle}>{t('agent.aiTitle')}</div>
           <div style={s.summaryText}>
-            {threats.length === 0 
-              ? "No threats detected. Your network appears secure."
-              : `${threats.length} event(s) recorded since last scan.`}
+            {threats.length === 0
+              ? t('agent.noThreats')
+              : t('agent.eventsCount', { count: threats.length })}
           </div>
         </div>
-        <div style={{ ...s.summaryBadge, background: threats.filter(t => t.threat_level === 'critical').length > 0 ? 'rgba(255,77,77,0.15)' : 'rgba(0,255,136,0.15)', color: threats.filter(t => t.threat_level === 'critical').length > 0 ? '#ff4d4d' : '#00ff88', borderColor: threats.filter(t => t.threat_level === 'critical').length > 0 ? 'rgba(255,77,77,0.3)' : 'rgba(0,255,136,0.3)' }}>
-          {threats.filter(t => t.threat_level === 'critical').length > 0 ? <XCircle size={14} /> : <CheckCircle size={14} />}
-          {threats.filter(t => t.threat_level === 'critical').length > 0 ? 'Active Threats' : 'System Healthy'}
+        <div style={{ ...s.summaryBadge, background: threats.filter((item) => item.threat_level === 'critical').length > 0 ? 'rgba(255,77,77,0.15)' : 'rgba(0,255,136,0.15)', color: threats.filter((item) => item.threat_level === 'critical').length > 0 ? '#ff4d4d' : '#00ff88', borderColor: threats.filter((item) => item.threat_level === 'critical').length > 0 ? 'rgba(255,77,77,0.3)' : 'rgba(0,255,136,0.3)' }}>
+          {threats.filter((item) => item.threat_level === 'critical').length > 0 ? <XCircle size={14} /> : <CheckCircle size={14} />}
+          {threats.filter((item) => item.threat_level === 'critical').length > 0 ? t('agent.activeThreats') : t('agent.systemHealthy')}
         </div>
       </div>
 
       <div style={s.card}>
         <div style={s.cardTitle}>
           <AlertTriangle size={16} color="#ff4d4d" />
-          Recent Events
+          {t('agent.recentEvents')}
         </div>
         {threats.length === 0 ? (
           <div style={s.empty}>
             <Shield size={40} color="rgba(0,255,136,0.2)" />
-            <div style={{ color: '#aaa', marginTop: 12 }}>No data received from agent</div>
+            <div style={{ color: '#aaa', marginTop: 12 }}>{t('agent.noAgentData')}</div>
           </div>
         ) : (
           <div style={s.table}>
             <div style={s.tableHead}>
-              <span>Level</span>
-              <span>Type</span>
-              <span>Source IP</span>
-              <span>Port</span>
-              <span>pkts/s</span>
-              <span>Timestamp</span>
+              <span>{t('agent.colLevel')}</span>
+              <span>{t('agent.colType')}</span>
+              <span>{t('agent.colIp')}</span>
+              <span>{t('agent.colPort')}</span>
+              <span>{t('agent.colPkts')}</span>
+              <span>{t('agent.colTime')}</span>
             </div>
-            {threats.map((t, i) => (
+            {threats.map((item, i) => (
               <div key={i} style={{ ...s.tableRow, background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.02)' }}>
                 <span>
-                  <span style={{ ...s.levelBadge, background: getLevelBg(t.threat_level), color: getLevelColor(t.threat_level), borderColor: getLevelColor(t.threat_level) + '40' }}>
-                    {getLevelLabel(t.threat_level)}
+                  <span style={{ ...s.levelBadge, background: getLevelBg(item.threat_level), color: getLevelColor(item.threat_level), borderColor: getLevelColor(item.threat_level) + '40' }}>
+                    {getLevelLabel(item.threat_level)}
                   </span>
                 </span>
-                <span style={{ color: '#e0e0ff' }}>{t.threat_type}</span>
-                <span style={{ color: '#00ccff', fontFamily: 'monospace' }}>{t.ip}</span>
-                <span style={{ color: '#aaa', fontFamily: 'monospace' }}>{t.port}</span>
-                <span style={{ color: t.packets > 5000 ? '#ff4d4d' : '#ffaa00' }}>{t.packets}</span>
-                <span style={{ color: '#aaa', fontSize: 11 }}>{t.detected_at?.slice(0, 19)}</span>
+                <span style={{ color: '#e0e0ff' }}>{item.threat_type}</span>
+                <span style={{ color: '#00ccff', fontFamily: 'monospace' }}>{item.ip}</span>
+                <span style={{ color: '#aaa', fontFamily: 'monospace' }}>{item.port}</span>
+                <span style={{ color: item.packets > 5000 ? '#ff4d4d' : '#ffaa00' }}>{item.packets}</span>
+                <span style={{ color: '#aaa', fontSize: 11 }}>{item.detected_at?.slice(0, 19)}</span>
               </div>
             ))}
           </div>
@@ -311,6 +301,5 @@ const s = {
   tokenBox: { marginTop: 14, background: '#0a0a0f', border: '1px dashed rgba(0,255,136,0.4)', borderRadius: 10, padding: 14 },
   tokenLabel: { color: '#00ff88', fontSize: 12, fontWeight: 700, marginBottom: 8 },
   tokenValue: { color: '#fff', fontFamily: 'monospace', fontSize: 13, wordBreak: 'break-all', marginBottom: 10 },
-  code: { background: '#1a1a1a', padding: '2px 6px', borderRadius: 4, color: '#00ccff' },
   agentRow: { display: 'flex', gap: 16, flexWrap: 'wrap', padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: 12 },
 };
