@@ -9,8 +9,23 @@ from security import hash_password
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("NETWORKGUARD_DATABASE_URL", "sqlite:///./networkguard.db")
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("NETWORKGUARD_DATABASE_URL", "sqlite:///./networkguard.db")
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
+
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
+_connect_args = {"check_same_thread": False} if IS_SQLITE else {}
+_engine_options = {
+    "connect_args": _connect_args,
+    "pool_pre_ping": not IS_SQLITE,
+}
+if not IS_SQLITE:
+    _engine_options.update({
+        "pool_size": int(os.getenv("DATABASE_POOL_SIZE", os.getenv("NETWORKGUARD_DATABASE_POOL_SIZE", "10"))),
+        "max_overflow": int(os.getenv("DATABASE_MAX_OVERFLOW", os.getenv("NETWORKGUARD_DATABASE_MAX_OVERFLOW", "20"))),
+    })
+
+engine = create_engine(DATABASE_URL, **_engine_options)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 CURRENT_TENANT_ID: ContextVar[int | None] = ContextVar("CURRENT_TENANT_ID", default=None)
@@ -107,6 +122,32 @@ class AIAnalysis(Base):
     created_at = Column(DateTime, default=datetime.now)
 
 
+class EnrollmentToken(Base):
+    __tablename__ = "enrollment_tokens"
+    id = Column(Integer, primary_key=True, index=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    label = Column(String, nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.now)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    revoked = Column(Boolean, default=False)
+
+
+class RegisteredAgent(Base):
+    __tablename__ = "registered_agents"
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    hostname = Column(String, nullable=True)
+    ip = Column(String, nullable=True)
+    agent_key_hash = Column(String, unique=True, index=True, nullable=False)
+    enrollment_token_id = Column(Integer, ForeignKey("enrollment_tokens.id"), nullable=True)
+    registered_at = Column(DateTime, default=datetime.now)
+    last_seen_at = Column(DateTime, default=datetime.now)
+    active = Column(Boolean, default=True)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     id = Column(Integer, primary_key=True, index=True)
@@ -151,7 +192,8 @@ def migrate_schema():
     if "users" in inspector.get_table_names() and "login_attempts" not in user_columns:
         fixed_migrations.append("ALTER TABLE users ADD COLUMN login_attempts INTEGER DEFAULT 0")
     if "users" in inspector.get_table_names() and "locked_until" not in user_columns:
-        fixed_migrations.append("ALTER TABLE users ADD COLUMN locked_until DATETIME")
+        date_type = "DATETIME" if IS_SQLITE else "TIMESTAMP"
+        fixed_migrations.append(f"ALTER TABLE users ADD COLUMN locked_until {date_type}")
 
     if fixed_migrations:
         with engine.begin() as conn:

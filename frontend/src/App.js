@@ -9,6 +9,7 @@ import RapportsPage from './RapportsPage';
 import ParametresPage from './ParametresPage';
 import SuperAdminDashboard from './SuperAdminDashboard';
 import { apiFetch } from './api';
+import { LOCALE_BY_LANG, useLanguage } from './i18n';
 import './App.css';
 
 const THREAT_TYPE_COLORS = ['#ef4444', '#f97316', '#eab308', '#8b5cf6', '#0ea5e9', '#00ff88'];
@@ -28,18 +29,18 @@ function buildThreatTypeChart(threats) {
     }));
 }
 
-function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount }) {
+function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount, t, isRtl }) {
   const menuItems = [
-    { id: 'dashboard', icon: <Activity size={18} />, label: 'Dashboard' },
-    { id: 'threats', icon: <AlertTriangle size={18} />, label: 'Threats' },
-    { id: 'devices', icon: <Server size={18} />, label: 'Devices' },
-    { id: 'agent', icon: <Wifi size={18} />, label: 'Network Agent' },
-    { id: 'reports', icon: <Eye size={18} />, label: 'Reports' },
-    { id: 'settings', icon: <Settings size={18} />, label: 'Settings' },
+    { id: 'dashboard', icon: <Activity size={18} />, label: t('sidebar.dashboard') },
+    { id: 'threats', icon: <AlertTriangle size={18} />, label: t('sidebar.threats') },
+    { id: 'devices', icon: <Server size={18} />, label: t('sidebar.devices') },
+    { id: 'agent', icon: <Wifi size={18} />, label: t('sidebar.agent') },
+    { id: 'reports', icon: <Eye size={18} />, label: t('sidebar.reports') },
+    { id: 'settings', icon: <Settings size={18} />, label: t('sidebar.settings') },
   ];
 
   return (
-    <div style={styles.sidebar}>
+    <div style={{ ...styles.sidebar, ...(isRtl ? { left: 'auto', right: 0, borderRight: 'none', borderLeft: '1px solid #21262d' } : {}) }}>
       <div style={styles.logo}>
         <div style={styles.logoIcon}><Shield size={22} color="#00ff88" /></div>
         <div>
@@ -67,7 +68,7 @@ function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount })
           </div>
         </div>
         <button style={styles.logoutBtn} onClick={onLogout}>
-          <LogOut size={14} /> Logout
+          <LogOut size={14} /> {t('sidebar.logout')}
         </button>
       </div>
     </div>
@@ -82,6 +83,7 @@ const EMPTY_STATS = {
 };
 
 export default function App() {
+  const { language, t, isRtl } = useLanguage();
   const [stats, setStats] = useState(EMPTY_STATS);
   const [trafficData, setTrafficData] = useState([]);
   const [threatTypes, setThreatTypes] = useState([]);
@@ -138,7 +140,7 @@ export default function App() {
         if (historyRes.ok) {
           const history = await historyRes.json();
           const chart = buildThreatTypeChart(history.threats || []);
-          setThreatTypes(chart.length ? chart : [{ name: 'No data', value: 1, color: '#334155' }]);
+          setThreatTypes(chart.length ? chart : [{ name: t('common.noData'), value: 1, color: '#334155' }]);
         }
       } catch (e) {
         // Backend offline — keep last known values
@@ -149,7 +151,7 @@ export default function App() {
       const interval = setInterval(fetchDashboard, 5000);
       return () => clearInterval(interval);
     }
-  }, [loggedIn, currentUser]);
+  }, [loggedIn, currentUser, language, t]);
 
   const handleLogin = (user) => {
     setCurrentUser(user);
@@ -182,17 +184,17 @@ export default function App() {
           <>
             <div style={styles.topbar}>
               <div>
-                <div style={styles.pageTitle}>Security Dashboard</div>
+                <div style={styles.pageTitle}>{t('dashboard.title')}</div>
                 <div style={styles.pageSubtitle}>
-                  {currentTime.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                  {currentTime.toLocaleDateString(LOCALE_BY_LANG[language] || 'fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                   {' — '}
-                  {currentTime.toLocaleTimeString('en-US')}
+                  {currentTime.toLocaleTimeString(LOCALE_BY_LANG[language] || 'fr-FR')}
                 </div>
               </div>
               <div style={styles.topbarRight}>
                 <div style={styles.statusBadge}>
                   <div style={{ ...styles.dot, background: pulse ? '#00ff88' : '#00cc66' }} />
-                  System Protected
+                  {t('dashboard.protected')}
                 </div>
                 <div style={styles.iconBtn}>
                   <Bell size={18} color="#aaa" />
@@ -203,10 +205,10 @@ export default function App() {
 
             <div style={styles.statsGrid}>
               {[
-                { label: 'Threats Blocked', value: stats.threats_blocked, change: 'live', up: true, color: '#00ff88', icon: <Shield size={20} color="#00ff88" />, bg: 'rgba(0,255,136,0.08)' },
-                { label: 'Monitored Devices', value: stats.devices_monitored, change: 'live', up: true, color: '#0ea5e9', icon: <Server size={20} color="#0ea5e9" />, bg: 'rgba(14,165,233,0.08)' },
-                { label: 'Active Alerts', value: stats.active_alerts, change: stats.active_alerts > 0 ? '!' : 'ok', up: stats.active_alerts === 0, color: '#f59e0b', icon: <AlertTriangle size={20} color="#f59e0b" />, bg: 'rgba(245,158,11,0.08)' },
-                { label: 'Security Score', value: `${stats.security_score}%`, change: 'AI', up: stats.security_score >= 80, color: '#8b5cf6', icon: <Lock size={20} color="#8b5cf6" />, bg: 'rgba(139,92,246,0.08)' },
+                { label: t('dashboard.threatsBlocked'), value: stats.threats_blocked, change: 'live', up: true, color: '#00ff88', icon: <Shield size={20} color="#00ff88" />, bg: 'rgba(0,255,136,0.08)' },
+                { label: t('dashboard.monitoredDevices'), value: stats.devices_monitored, change: 'live', up: true, color: '#0ea5e9', icon: <Server size={20} color="#0ea5e9" />, bg: 'rgba(14,165,233,0.08)' },
+                { label: t('dashboard.activeAlerts'), value: stats.active_alerts, change: stats.active_alerts > 0 ? '!' : 'ok', up: stats.active_alerts === 0, color: '#f59e0b', icon: <AlertTriangle size={20} color="#f59e0b" />, bg: 'rgba(245,158,11,0.08)' },
+                { label: t('dashboard.securityScore'), value: `${stats.security_score}%`, change: 'AI', up: stats.security_score >= 80, color: '#8b5cf6', icon: <Lock size={20} color="#8b5cf6" />, bg: 'rgba(139,92,246,0.08)' },
               ].map((stat, i) => (
                 <div key={i} style={styles.statCard}>
                   <div style={styles.statTop}>
@@ -224,7 +226,7 @@ export default function App() {
             <div style={styles.chartsRow}>
               <div style={styles.chartCard}>
                 <div style={styles.chartHeader}>
-                  <div style={styles.chartTitle}>Real‑Time Network Traffic</div>
+                  <div style={styles.chartTitle}>{t('dashboard.traffic')}</div>
                 </div>
                 <ResponsiveContainer width="100%" height={200}>
                   <AreaChart data={trafficData.length ? trafficData : [{ time: '--', normal: 0, threats: 0 }]}>
@@ -248,7 +250,7 @@ export default function App() {
                 </ResponsiveContainer>
               </div>
               <div style={{ ...styles.chartCard, flex: '0 0 280px' }}>
-                <div style={styles.chartTitle}>Threat Types</div>
+                <div style={styles.chartTitle}>{t('dashboard.threatTypes')}</div>
                 <PieChart width={240} height={180}>
                   <Pie data={threatTypes} cx={115} cy={85} innerRadius={55} outerRadius={80} dataKey="value" strokeWidth={0}>
                     {threatTypes.map((entry, index) => (
@@ -263,10 +265,10 @@ export default function App() {
             <div style={styles.bottomRow}>
               <div style={styles.alertCard}>
                 <div style={styles.chartHeader}>
-                  <div style={styles.chartTitle}>Recent Alerts</div>
+                  <div style={styles.chartTitle}>{t('dashboard.recentAlerts')}</div>
                 </div>
                 {alerts.length === 0 ? (
-                  <div style={{ color: '#aaa', fontSize: 13, padding: '12px 0' }}>No active alerts</div>
+                  <div style={{ color: '#aaa', fontSize: 13, padding: '12px 0' }}>{t('dashboard.noAlerts')}</div>
                 ) : alerts.map(alert => (
                   <div key={alert.id} style={styles.alertRow}>
                     <span style={{ fontSize: 16 }}>{alert.icon}</span>
@@ -279,10 +281,10 @@ export default function App() {
               </div>
               <div style={styles.alertCard}>
                 <div style={styles.chartHeader}>
-                  <div style={styles.chartTitle}>Network Devices</div>
+                  <div style={styles.chartTitle}>{t('dashboard.networkDevices')}</div>
                 </div>
                 {devices.length === 0 ? (
-                  <div style={{ color: '#aaa', fontSize: 13, padding: '12px 0' }}>Waiting for agent data…</div>
+                  <div style={{ color: '#aaa', fontSize: 13, padding: '12px 0' }}>{t('dashboard.waitingAgent')}</div>
                 ) : devices.map((dev, i) => (
                   <div key={i} style={styles.deviceRow}>
                     <div style={{ ...styles.deviceStatus, background: dev.status === 'safe' ? '#00ff88' : dev.status === 'warning' ? '#f59e0b' : '#ef4444' }} />
@@ -291,7 +293,7 @@ export default function App() {
                       <div style={{ color: '#aaa', fontSize: 11 }}>{dev.ip} · {dev.os}</div>
                     </div>
                     <div style={{ color: dev.status === 'safe' ? '#00ff88' : dev.status === 'warning' ? '#f59e0b' : '#ef4444', fontSize: 11, fontWeight: 600 }}>
-                      {dev.status === 'safe' ? 'Secure' : dev.status === 'warning' ? 'Caution' : 'Danger'}
+                      {dev.status === 'safe' ? t('dashboard.secure') : dev.status === 'warning' ? t('dashboard.caution') : t('dashboard.danger')}
                     </div>
                   </div>
                 ))}
@@ -304,8 +306,8 @@ export default function App() {
 
   return (
     <div style={styles.app}>
-      <Sidebar activeNav={activeNav} setActiveNav={setActiveNav} currentUser={currentUser} onLogout={handleLogout} alertCount={stats.active_alerts} />
-      <div style={styles.main}>
+      <Sidebar activeNav={activeNav} setActiveNav={setActiveNav} currentUser={currentUser} onLogout={handleLogout} alertCount={stats.active_alerts} t={t} isRtl={isRtl} />
+      <div style={{ ...styles.main, ...(isRtl ? { marginLeft: 0, marginRight: 240 } : {}) }}>
         {renderContent()}
       </div>
     </div>
