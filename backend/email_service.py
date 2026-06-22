@@ -11,7 +11,7 @@ from typing import Optional
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER", "networkguard.alert@gmail.com")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "kmsf vfcx yznt sukb")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "NetworkGuard AI <networkguard.alert@gmail.com>")
 ALERT_EMAIL_ENABLED = os.getenv("ALERT_EMAIL_ENABLED", "true").lower() == "true"
 
@@ -413,7 +413,7 @@ def send_welcome_email(
             <span style="color:#7d8590;font-size:13px;">Mot de passe</span>
           </td>
           <td align="right" style="padding:8px 0;border-bottom:1px solid #21262d;">
-            <span style="color:#00ff88;font-size:13px;font-family:monospace;font-weight:700;">{password}</span>
+            <span style="color:#00ff88;font-size:13px;font-family:monospace;font-weight:700;">Contactez votre administrateur IT</span>
           </td>
         </tr>
         <tr>
