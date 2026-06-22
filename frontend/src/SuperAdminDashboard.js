@@ -178,14 +178,19 @@ export default function SuperAdminDashboard() {
 
   // ========== API functions ==========
   const fetchData = async () => {
+    console.log("[SuperAdminDashboard] fetchData() called!");
     setLoading(true);
     try {
       const res = await apiFetch('/api/superadmin/stats');
+      console.log("[SuperAdminDashboard] apiFetch response received. Status:", res.status, res.ok);
       const data = await res.json();
+      console.log("[SuperAdminDashboard] Data received from /api/superadmin/stats:", data);
       setStats(data);
       const sorted = (data.companies || []).sort((a, b) => a.days_left - b.days_left);
       setCompanies(sorted);
+      console.log("[SuperAdminDashboard] Companies set:", sorted);
     } catch (err) {
+      console.error("[SuperAdminDashboard] fetchData error:", err);
       setError('Cannot connect to backend');
     }
     setLoading(false);

@@ -89,7 +89,8 @@ class RefreshToken(Base):
 class ThreatLog(Base):
     __tablename__ = "threats"
     id = Column(Integer, primary_key=True, index=True)
-    ip = Column(String)
+    ip = Column(String)  # Source IP
+    dst_ip = Column(String, nullable=True)  # Destination IP
     threat_level = Column(String)
     threat_type = Column(String)
     anomaly_score = Column(Float)
@@ -188,12 +189,16 @@ def init_db():
 def migrate_schema():
     inspector = inspect(engine)
     user_columns = {col["name"] for col in inspector.get_columns("users")} if "users" in inspector.get_table_names() else set()
+    threat_columns = {col["name"] for col in inspector.get_columns("threats")} if "threats" in inspector.get_table_names() else set()
+    
     fixed_migrations = []
     if "users" in inspector.get_table_names() and "login_attempts" not in user_columns:
         fixed_migrations.append("ALTER TABLE users ADD COLUMN login_attempts INTEGER DEFAULT 0")
     if "users" in inspector.get_table_names() and "locked_until" not in user_columns:
         date_type = "DATETIME" if IS_SQLITE else "TIMESTAMP"
         fixed_migrations.append(f"ALTER TABLE users ADD COLUMN locked_until {date_type}")
+    if "threats" in inspector.get_table_names() and "dst_ip" not in threat_columns:
+        fixed_migrations.append("ALTER TABLE threats ADD COLUMN dst_ip TEXT")
 
     if fixed_migrations:
         with engine.begin() as conn:
@@ -251,10 +256,21 @@ def seed_data():
                 db.add(c)
             db.flush()
 
+            pw_superadmin = "admin123"
+            pw_pme = "pme123"
+            pw_clinic = "clinic123"
+
+            print("="*40)
+            print("DEMO CREDENTIALS:")
+            print(f"admin@networkguard.dz : {pw_superadmin}")
+            print(f"manager@pme-alger.dz  : {pw_pme}")
+            print(f"it@elshifa.dz         : {pw_clinic}")
+            print("="*40)
+
             users = [
-                User(name="BOUALEM Raouf", email="admin@networkguard.dz", password=hash_password("admin123"), role="superadmin", company_id=1),
-                User(name="Manager PME", email="manager@pme-alger.dz", password=hash_password("pme123"), role="admin", company_id=2),
-                User(name="IT Clinique", email="it@elshifa.dz", password=hash_password("clinic123"), role="viewer", company_id=3),
+                User(name="BOUALEM Raouf", email="admin@networkguard.dz", password=hash_password(pw_superadmin), role="superadmin", company_id=1),
+                User(name="Manager PME", email="manager@pme-alger.dz", password=hash_password(pw_pme), role="admin", company_id=2),
+                User(name="IT Clinique", email="it@elshifa.dz", password=hash_password(pw_clinic), role="viewer", company_id=3),
             ]
             for u in users:
                 db.add(u)

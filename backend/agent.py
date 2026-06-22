@@ -8,15 +8,19 @@ from pathlib import Path
 import psutil
 import requests
 from dotenv import load_dotenv
-from security import encrypt_payload_aes_gcm
+
+# Only import security if we need it
+ENCRYPT_AGENT_PAYLOAD = os.getenv("NETWORKGUARD_ENCRYPT_AGENT_PAYLOAD", "false").lower() == "true"
+encrypt_payload_aes_gcm = None
+if ENCRYPT_AGENT_PAYLOAD:
+    from security import encrypt_payload_aes_gcm
 
 load_dotenv()
 
 API_URL = os.getenv("NETWORKGUARD_API_URL", "http://127.0.0.1:8000")
 AGENT_VERSION = "1.1.0"
-SCAN_INTERVAL = int(os.getenv("NETWORKGUARD_SCAN_INTERVAL", "10"))
+SCAN_INTERVAL = int(os.getenv("NETWORKGUARD_SCAN_INTERVAL", "5"))
 AGENT_API_KEY = os.getenv("NETWORKGUARD_AGENT_API_KEY", "")
-ENCRYPT_AGENT_PAYLOAD = os.getenv("NETWORKGUARD_ENCRYPT_AGENT_PAYLOAD", "false").lower() == "true"
 ENROLLMENT_TOKEN = os.getenv("NETWORKGUARD_ENROLLMENT_TOKEN", "").strip()
 CONFIG_PATH = Path(os.getenv("NETWORKGUARD_AGENT_CONFIG", "agent_config.json"))
 LEGACY_ENV_MODE = os.getenv("NETWORKGUARD_AGENT_LEGACY_MODE", "false").lower() == "true"
@@ -74,21 +78,21 @@ class NetworkAgent:
             self.company_id = self.config["company_id"]
             self.agent_api_key = self.config["agent_key"]
             self.api_url = self.config.get("api_url") or API_URL
-            print(f"وكيل مسجّل مسبقاً — الشركة ID: {self.company_id}")
+            print(f"Agent already enrolled — Company ID: {self.company_id}")
             return
 
         if LEGACY_ENV_MODE and self.agent_api_key and self.company_id:
-            print("وضع LEGACY: استخدام COMPANY_ID و AGENT_API_KEY من .env")
+            print("LEGACY mode: Using COMPANY_ID and AGENT_API_KEY from .env")
             return
 
         token = ENROLLMENT_TOKEN or self.config.get("pending_enrollment_token", "")
         if not token:
-            token = input("أدخل رمز تفعيل الوكيل (Enrollment Token): ").strip()
+            token = input("Enter your agent activation code (Enrollment Token): ").strip()
 
         if not token:
-            raise RuntimeError("رمز التفعيل مطلوب. أنشئه من لوحة التحكم → Network Agent.")
+            raise RuntimeError("Activation code required. Create one from Dashboard → Network Agent.")
 
-        print("جاري تسجيل الوكيل على الخادم...")
+        print("Enrolling agent with server...")
         result = enroll_agent(self.hostname, self.ip, token)
         self.company_id = result["company_id"]
         self.agent_api_key = result["agent_key"]
@@ -101,54 +105,102 @@ class NetworkAgent:
             "api_url": self.api_url,
             "enrolled_at": datetime.now().isoformat(),
         })
-        print(f"تم التسجيل بنجاح — الشركة: {result.get('company_name')} (ID {self.company_id})")
+        print(f"Successfully enrolled — Company: {result.get('company_name')} (ID {self.company_id})")
 
     def get_network_stats(self):
         try:
-            net_io = psutil.net_io_counters()
-            connections = psutil.net_connections()
-            time.sleep(1)
-            net_io2 = psutil.net_io_counters()
+            extracted_flows = []
+            
+            try:
+                import scapy.all as scapy
+                from collections import defaultdict
 
-            packets = (net_io2.packets_sent - net_io.packets_sent) + (net_io2.packets_recv - net_io.packets_recv)
-            bytes_sent = net_io2.bytes_sent - net_io.bytes_sent
-            bytes_recv = net_io2.bytes_recv - net_io.bytes_recv
+                print(f"   [Sniffing traffic for {SCAN_INTERVAL} seconds...]")
+                # Sniff only TCP to avoid overhead for now
+                packets = scapy.sniff(timeout=SCAN_INTERVAL, filter="tcp")
+                
+                flows = defaultdict(list)
+                for pkt in packets:
+                    if pkt.haslayer(scapy.IP) and pkt.haslayer(scapy.TCP):
+                        src_ip = pkt[scapy.IP].src
+                        dst_ip = pkt[scapy.IP].dst
+                        sport = pkt[scapy.TCP].sport
+                        dport = pkt[scapy.TCP].dport
+                        proto = pkt[scapy.IP].proto
+                        
+                        flow_key = (src_ip, dst_ip, sport, dport, proto)
+                        flows[flow_key].append(pkt)
+                
+                for (src, dst, sport, dport, proto), flow_pkts in flows.items():
+                    if len(flow_pkts) < 2:
+                        continue # Ignore noise
 
-            active = []
-            ports = []
-            for conn in connections:
-                if conn.status == "ESTABLISHED":
-                    active.append(conn)
-                    if conn.laddr:
-                        ports.append(conn.laddr.port)
+                    start_time = float(flow_pkts[0].time)
+                    end_time = float(flow_pkts[-1].time)
+                    # Cap flow duration to scan interval to avoid unrealistic PPS calculations
+                    flow_duration = max((end_time - start_time) * 1e6, 1e6 * 0.1) # at least 0.1 seconds
+                    if flow_duration > SCAN_INTERVAL * 1e6:
+                        flow_duration = SCAN_INTERVAL * 1e6
 
-            cpu = psutil.cpu_percent(interval=1)
+                    tot_fwd_pkts = len(flow_pkts)
+                    fwd_pkt_lens = [len(p) for p in flow_pkts]
+                    
+                    fin_cnt = sum(1 for p in flow_pkts if p[scapy.TCP].flags.F)
+                    syn_cnt = sum(1 for p in flow_pkts if p[scapy.TCP].flags.S)
+                    rst_cnt = sum(1 for p in flow_pkts if p[scapy.TCP].flags.R)
+                    psh_cnt = sum(1 for p in flow_pkts if p[scapy.TCP].flags.P)
+                    ack_cnt = sum(1 for p in flow_pkts if p[scapy.TCP].flags.A)
+                    urg_cnt = sum(1 for p in flow_pkts if p[scapy.TCP].flags.U)
+                    
+                    duration_s = flow_duration / 1e6
+                    flow_byts_s = sum(fwd_pkt_lens) / duration_s
+                    flow_pkts_s = tot_fwd_pkts / duration_s
+                    
+                    extracted_flows.append({
+                        "Src IP": src,
+                        "Dst IP": dst,
+                        "Dst Port": dport,
+                        "Flow Duration": flow_duration,
+                        "Tot Fwd Pkts": tot_fwd_pkts,
+                        "Tot Bwd Pkts": 0,
+                        "TotLen Fwd Pkts": sum(fwd_pkt_lens),
+                        "TotLen Bwd Pkts": 0,
+                        "Fwd Pkt Len Max": max(fwd_pkt_lens),
+                        "Fwd Pkt Len Min": min(fwd_pkt_lens),
+                        "Fwd Pkt Len Mean": sum(fwd_pkt_lens)/len(fwd_pkt_lens),
+                        "Bwd Pkt Len Max": 0,
+                        "Bwd Pkt Len Min": 0,
+                        "Bwd Pkt Len Mean": 0,
+                        "Flow Byts/s": flow_byts_s,
+                        "Flow Pkts/s": flow_pkts_s,
+                        "FIN Flag Cnt": fin_cnt,
+                        "SYN Flag Cnt": syn_cnt,
+                        "RST Flag Cnt": rst_cnt,
+                        "PSH Flag Cnt": psh_cnt,
+                        "ACK Flag Cnt": ack_cnt,
+                        "URG Flag Cnt": urg_cnt,
+                        "Down/Up Ratio": 0,
+                        "Init Fwd Win Byts": flow_pkts[0][scapy.TCP].window,
+                        "Init Bwd Win Byts": 0
+                    })
+            
+            except ImportError:
+                print("Missing 'scapy' library. Please install it to use real scanning.")
+            
+            cpu = psutil.cpu_percent()
             mem = psutil.virtual_memory()
-
-            suspicious = [4444, 1337, 31337, 8888, 6666, 9999, 12345, 54321]
-            found_suspicious = [p for p in ports if p in suspicious]
-
-            if packets > 100000:
-                print(f"   Ignoring unrealistic packet spike ({packets} pkt/s)")
-                return None
 
             return {
                 "timestamp": datetime.now().isoformat(),
                 "hostname": self.hostname,
                 "ip": self.ip,
                 "company_id": self.company_id,
-                "packets_per_second": packets,
-                "bytes_sent": bytes_sent,
-                "bytes_recv": bytes_recv,
-                "active_connections": len(active),
-                "ports_used": list(set(ports))[:20],
                 "cpu_percent": cpu,
                 "memory_percent": mem.percent,
-                "suspicious_ports": found_suspicious,
-                "agent_version": AGENT_VERSION,
+                "flows": extracted_flows[:100] # Cap at 100 flows to avoid massive payloads
             }
         except Exception as e:
-            print(f"Error collecting stats: {e}")
+            print(f"Error collecting advanced stats: {e}")
             return None
 
     def send_to_api(self, stats):
@@ -175,24 +227,31 @@ class NetworkAgent:
         if not stats:
             return
 
-        print(f"   Packets/s: {stats['packets_per_second']}")
-        print(f"   Active connections: {stats['active_connections']}")
-        print(f"   CPU: {stats['cpu_percent']}%")
-        print(f"   RAM: {stats['memory_percent']}%")
+        flows     = stats.get("flows", [])
+        cpu       = stats.get("cpu_percent", 0)
+        mem       = stats.get("memory_percent", 0)
+        total_pkts = sum(f.get("Tot Fwd Pkts", 0) + f.get("Tot Bwd Pkts", 0) for f in flows)
+        avg_pkts_s = sum(f.get("Flow Pkts/s", 0) for f in flows) / max(len(flows), 1)
+        suspicious = [f for f in flows if f.get("Dst Port") in [4444, 1337, 31337, 8888, 22, 3389]]
 
-        if stats["suspicious_ports"]:
-            print(f"   Suspicious ports: {stats['suspicious_ports']}")
+        print(f"   Flows captures  : {len(flows)}")
+        print(f"   Total packets   : {int(total_pkts)}")
+        print(f"   Avg Pkts/s      : {avg_pkts_s:.1f}")
+        print(f"   CPU             : {cpu}%  |  RAM : {mem}%")
 
-        analysis = self.send_to_api(stats)
+        if suspicious:
+            ports = list({f.get("Dst Port") for f in suspicious})
+            print(f"   Suspicious ports: {ports}")
 
-        if analysis:
-            level = analysis.get("threat_level", "unknown")
-            emoji = "OK" if level == "safe" else "WARN" if level == "warning" else "ALERT"
-            print(f"   AI: {analysis.get('threat_type')} [{emoji} {level.upper()}]")
+        result = self.send_to_api(stats)
 
-            if level in ["warning", "critical"]:
-                self.threats_detected += 1
-                print(f"   Recommendation: {analysis.get('recommendation')}")
+        if result:
+            threats_count = result.get("threats_processed", 0)
+            if threats_count > 0:
+                self.threats_detected += threats_count
+                print(f"   Threats detected : {threats_count}")
+            else:
+                print(f"   No threats detected")
 
         self.scans_done += 1
 
@@ -217,7 +276,7 @@ class NetworkAgent:
             while self.running:
                 self.scan_once()
                 print(f"\n  Next scan in {SCAN_INTERVAL}s...")
-                time.sleep(SCAN_INTERVAL)
+                time.sleep(1)  # Short sleep to prevent CPU spin if scapy isn't used
         except KeyboardInterrupt:
             self.stop()
 

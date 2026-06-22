@@ -90,7 +90,7 @@ export default function MenacesPage() {
 
       <div style={s.card}>
         <div style={s.tableHead}>
-          <span>{t('threats.colId')}</span><span>{t('threats.colIp')}</span><span>{t('threats.colType')}</span><span>{t('threats.colLevel')}</span><span>{t('threats.colPort')}</span><span>{t('threats.colScore')}</span><span>{t('threats.colDate')}</span>
+          <span>{t('threats.colId')}</span><span>{t('threats.colIp')}</span><span>{t('threats.colDstIp', 'Dst IP')}</span><span>{t('threats.colType')}</span><span>{t('threats.colLevel')}</span><span>{t('threats.colPort')}</span><span>{t('threats.colScore')}</span><span>{t('threats.colDate')}</span>
         </div>
         {filtered.length === 0 ? (
           <div style={s.empty}>
@@ -102,6 +102,7 @@ export default function MenacesPage() {
             <div key={i} style={{ ...s.tableRow, background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>
               <span style={{ color: '#aaa', fontFamily: 'monospace' }}>#{item.id}</span>
               <span style={{ color: '#00ccff', fontFamily: 'monospace', fontWeight: 600 }}>{item.ip}</span>
+              <span style={{ color: '#ff9900', fontFamily: 'monospace', fontWeight: 500 }}>{item.dst_ip || '—'}</span>
               <span style={{ color: '#e0e0ff' }}>{item.threat_type}</span>
               <span>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: getLevelColor(item.threat_level) + '15', border: '1px solid ' + getLevelColor(item.threat_level) + '40', borderRadius: 20, padding: '2px 8px', color: getLevelColor(item.threat_level), fontSize: 11, fontWeight: 700 }}>
@@ -135,7 +136,7 @@ const s = {
   filterRow: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' },
   filterBtn: { display: 'flex', alignItems: 'center', border: '1px solid', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: 'transparent' },
   card: { background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, padding: 20 },
-  tableHead: { display: 'grid', gridTemplateColumns: '60px 140px 1fr 120px 80px 100px 160px', gap: 8, padding: '10px 0', borderBottom: '1px solid #21262d', color: '#aaa', fontSize: 11, fontWeight: 700, letterSpacing: 0.5 },
-  tableRow: { display: 'grid', gridTemplateColumns: '60px 140px 1fr 120px 80px 100px 160px', gap: 8, padding: '12px 8px', borderBottom: '1px solid rgba(255,255,255,0.03)', fontSize: 12, alignItems: 'center' },
+  tableHead: { display: 'grid', gridTemplateColumns: '60px 140px 140px 1fr 120px 80px 100px 160px', gap: 8, padding: '10px 0', borderBottom: '1px solid #21262d', color: '#aaa', fontSize: 11, fontWeight: 700, letterSpacing: 0.5 },
+  tableRow: { display: 'grid', gridTemplateColumns: '60px 140px 140px 1fr 120px 80px 100px 160px', gap: 8, padding: '12px 8px', borderBottom: '1px solid rgba(255,255,255,0.03)', fontSize: 12, alignItems: 'center' },
   empty: { textAlign: 'center', padding: '60px 0' },
 };

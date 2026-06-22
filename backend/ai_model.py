@@ -7,6 +7,7 @@ import logging
 logging.basicConfig(level=logging.INFO, format='[AI] %(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+
 class NetworkGuardAI:
     def __init__(self, model_path="models/networkguard_robust.pkl", fallback_heuristic=True):
         self.model = None
@@ -18,75 +19,181 @@ class NetworkGuardAI:
         self._feature_mismatch_warned = False
         self._load_model(model_path)
 
-    def _load_model(self, path):
+    # ─────────────────────────────────────────────────────────────────────────
+    # تحميل النموذج
+    # ─────────────────────────────────────────────────────────────────────────
+    def _load_model(self, path: str):
+        """تحميل نموذج ML من ملف pickle — مع fallback هيوريستيكي إذا لم يُوجد."""
         if not os.path.isabs(path):
             path = os.path.join(os.path.dirname(__file__), path)
+
         if not os.path.exists(path):
-            logger.warning(f"Aucun modèle trouvé à {path}, démarrage avec heuristique.")
+            logger.warning(f"Aucun modèle trouvé à {path} — démarrage en mode heuristique.")
             return
+
         try:
             with open(path, 'rb') as f:
                 data = pickle.load(f)
-            self.model = data.get('model')
-            self.scaler = data.get('scaler')
+
+            self.model        = data.get('model')
+            self.scaler       = data.get('scaler')
             self.feature_names = data.get('feature_names')
             self.model_version = data.get('model_version', 'robust')
+
             if self.model is None:
-                raise ValueError("Modèle absent du package")
+                raise ValueError("Clé 'model' absente du fichier pickle.")
+
             self.is_loaded = True
             logger.info(f"✅ Modèle chargé : {path} (version {self.model_version})")
+
         except Exception as e:
-            logger.error(f"Erreur chargement modèle: {e}")
+            logger.error(f"Erreur chargement modèle: {e} — fallback heuristique activé.")
             self.is_loaded = False
 
-    def _extract_features(self, stats):
-        # Vecteur simplifié mais efficace
-        return np.array([[
-            stats.get("packets_per_second", 0),
-            stats.get("active_connections", 0),
-            stats.get("cpu_percent", 0),
-            stats.get("memory_percent", 0),
-            stats.get("bytes_per_second", 0)
-        ]])
+    # ─────────────────────────────────────────────────────────────────────────
+    # استخراج المميزات
+    # ─────────────────────────────────────────────────────────────────────────
+    def _extract_features(self, flow: dict) -> np.ndarray:
+        SELECTED_FEATURES = [
+            'Flow Duration', 'Tot Fwd Pkts', 'Tot Bwd Pkts',
+            'TotLen Fwd Pkts', 'TotLen Bwd Pkts',
+            'Fwd Pkt Len Max', 'Fwd Pkt Len Min', 'Fwd Pkt Len Mean',
+            'Bwd Pkt Len Max', 'Bwd Pkt Len Min', 'Bwd Pkt Len Mean',
+            'Flow Byts/s', 'Flow Pkts/s',
+            'FIN Flag Cnt', 'SYN Flag Cnt', 'RST Flag Cnt',
+            'PSH Flag Cnt', 'ACK Flag Cnt', 'URG Flag Cnt',
+            'Down/Up Ratio', 'Init Fwd Win Byts', 'Init Bwd Win Byts',
+        ]
+        feature_vector = [float(flow.get(feat, 0.0)) for feat in SELECTED_FEATURES]
+        return np.array([feature_vector])
 
-    def _classify_attack_type(self, stats, proba):
-        packets = stats.get("packets_per_second", 0)
-        conns = stats.get("active_connections", 0)
-        ports = stats.get("ports_used", [80])
-        port = ports[0] if ports else 80
+    # ─────────────────────────────────────────────────────────────────────────
+    # تصنيف نوع الهجوم
+    # ─────────────────────────────────────────────────────────────────────────
+    def _classify_attack_type(self, flow: dict, proba: float) -> str:
+        packets_s = float(flow.get("Flow Pkts/s", 0))
+        syn_flags = float(flow.get("SYN Flag Cnt", 0))
+        dst_port  = int(flow.get("Dst Port", 80))
+        tot_fwd   = float(flow.get("Tot Fwd Pkts", 0))
 
-        # حدود واقعية لشبكة صغيرة أو جهاز منزلي
-        if packets > 10000:
-            return "DDoS حقيقي"
-        elif packets > 5000:
-            return "هجوم DoS محتمل"
-        elif conns > 300:
-            return "فحص منافذ (Port Scan)"
-        elif port in [22, 3389] and conns > 100:
-            return "هجوم تخمين كلمات المرور (Brute Force)"
-        elif port in [4444, 1337, 31337, 8888]:
-            return "اتصال ببرمجية خبيثة (C2)"
+        if packets_s > 10000:
+            return "DDoS Attack"
+        if packets_s > 5000:
+            return "DoS Attack"
+        if syn_flags > 50:
+            return "Port Scan"
+        if dst_port in [22, 3389] and tot_fwd > 20:
+            return "Brute Force Attack"
+        if dst_port in [4444, 1337, 31337, 8888]:
+            return "Malware / C2 Communication"
+        return "Suspicious Traffic"
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # توصية الأمان
+    # ─────────────────────────────────────────────────────────────────────────
+    def _get_recommendation(self, threat_level: str, threat_type: str, score: float) -> str:
+        if threat_level == "safe":
+            return "Aucune action requise — trafic normal."
+
+        if threat_level == "critical":
+            if "DDoS" in threat_type or "DoS" in threat_type:
+                return "🚨 Bloquer l'IP source immédiatement et activer la protection DDoS."
+            if "Port Scan" in threat_type:
+                return "🚨 Isoler l'hôte source et vérifier les journaux de connexion."
+            if "Brute Force" in threat_type:
+                return "🚨 Bloquer l'IP et réinitialiser les mots de passe des comptes ciblés."
+            if "Malware" in threat_type or "C2" in threat_type:
+                return "🚨 Isoler immédiatement la machine du réseau et lancer un scan antivirus."
+            return "🚨 Isoler la source et analyser les journaux réseau en urgence."
+
+        if threat_level == "warning":
+            return "⚠️ Surveiller le trafic de près et vérifier les règles du pare-feu."
+
+        if threat_level == "info":
+            return "ℹ️ Comportement inhabituel détecté — surveiller sans bloquer."
+
+        return "Surveiller le trafic."
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # تحليل هيوريستيكي (fallback بدون نموذج ML)
+    # ─────────────────────────────────────────────────────────────────────────
+    def _heuristic_analysis(self, flow: dict) -> dict:
+        packets_s = float(flow.get("Flow Pkts/s", 0))
+        syn_flags = float(flow.get("SYN Flag Cnt", 0))
+        rst_flags = float(flow.get("RST Flag Cnt", 0))
+        dst_port  = int(flow.get("Dst Port", 80))
+        tot_fwd   = float(flow.get("Tot Fwd Pkts", 0))
+        bytes_s   = float(flow.get("Flow Byts/s", 0))
+
+        # قواعد هيوريستيكية لتحديد مستوى التهديد
+        if packets_s > 50000 or bytes_s > 100_000_000:  # 100 MB/s or 50k PPS is very high
+            threat_level, score = "critical", 0.93
+        elif packets_s > 20000 or syn_flags > 500 or rst_flags > 200:
+            threat_level, score = "critical", 0.88
+        elif packets_s > 5000 or syn_flags > 100 or dst_port in [4444, 1337, 31337, 8888]:
+            threat_level, score = "warning", 0.72
+        elif dst_port in [22, 3389] and tot_fwd > 100:  # Only flag if >100 packets to SSH/RDP
+            threat_level, score = "warning", 0.66
+        elif packets_s > 1000 or syn_flags > 50:
+            threat_level, score = "info", 0.46
         else:
-            return "مرور عادي"
+            threat_level, score = "safe", 0.08
 
-    def analyze(self, stats):
+        threat_type = "Trafic Normal" if threat_level == "safe" else self._classify_attack_type(flow, score)
+
+        return {
+            "threat_level":  threat_level,
+            "threat_type":   threat_type,
+            "confidence":    round(score * 100, 1),
+            "anomaly_score": round(score - 0.5, 3),
+            "risk_score":    round(score * 100, 1),
+            "model_used":    "Heuristique (modèle ML non chargé)",
+            "timestamp":     datetime.now().isoformat(),
+            "features_analyzed": {
+                "Flow Pkts/s":  packets_s,
+                "SYN Flag Cnt": syn_flags,
+                "Dst Port":     dst_port,
+                "Flow Byts/s":  bytes_s,
+            },
+            "recommendation": self._get_recommendation(threat_level, threat_type, score),
+        }
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # الدالة الرئيسية للتحليل
+    # ─────────────────────────────────────────────────────────────────────────
+    def analyze(self, flow: dict) -> dict:
+        """
+        تحليل flow شبكي واحد وإرجاع نتيجة التهديد.
+        أولاً: تطبيق القواعد الهيوريستيكية (لأشياء واضحة كالأبواب المشبوهة)،
+        ثم: تطبيق نموذج ML إذا كان محملاً.
+        """
+        # Step 1: Always check heuristic rules first (for known suspicious cases)
+        heuristic = self._heuristic_analysis(flow)
+        
+        # If heuristic says it's not safe, use that result
+        if heuristic["threat_level"] != "safe":
+            return heuristic
+
+        # Step 2: If heuristic says safe, use ML model (if available)
         if self.is_loaded and self.model is not None and self.scaler is not None:
             try:
-                X = self._extract_features(stats)
+                X = self._extract_features(flow)
                 expected_features = getattr(self.scaler, "n_features_in_", X.shape[1])
+
                 if X.shape[1] != expected_features:
                     if not self._feature_mismatch_warned:
                         logger.warning(
-                            "Modèle entraîné avec %s features, agent actuel envoie %s features. Fallback heuristique activé.",
+                            "Feature mismatch: modèle=%s, agent=%s — fallback heuristique.",
                             expected_features,
                             X.shape[1],
                         )
                         self._feature_mismatch_warned = True
-                    return self._heuristic_analysis(stats)
-                X_scaled = self.scaler.transform(X)
-                proba = self.model.predict_proba(X_scaled)[0]
-                attack_prob = proba[1] if len(proba) > 1 else proba[0]
-                
+                    return heuristic  # already have heuristic
+
+                X_scaled    = self.scaler.transform(X)
+                proba       = self.model.predict_proba(X_scaled)[0]
+                attack_prob = float(proba[1] if len(proba) > 1 else proba[0])
+
                 if attack_prob > 0.85:
                     threat_level = "critical"
                 elif attack_prob > 0.65:
@@ -95,66 +202,36 @@ class NetworkGuardAI:
                     threat_level = "info"
                 else:
                     threat_level = "safe"
-                
-                threat_type = self._classify_attack_type(stats, attack_prob)
-                confidence = round(attack_prob * 100, 1)
-                anomaly_score = round(attack_prob - 0.5, 3)
-                
+
+                threat_type = (
+                    "Trafic Normal"
+                    if threat_level == "safe"
+                    else self._classify_attack_type(flow, attack_prob)
+                )
+
                 return {
-                    "threat_level": threat_level,
-                    "threat_type": threat_type,
-                    "confidence": confidence,
-                    "anomaly_score": anomaly_score,
-                    "risk_score": round(attack_prob * 100, 1),
-                    "model_used": f"Stacking Ensemble (v{self.model_version})",
-                    "timestamp": datetime.now().isoformat(),
+                    "threat_level":  threat_level,
+                    "threat_type":   threat_type,
+                    "confidence":    round(attack_prob * 100, 1),
+                    "anomaly_score": round(attack_prob - 0.5, 3),
+                    "risk_score":    round(attack_prob * 100, 1),
+                    "model_used":    f"Stacking Ensemble (v{self.model_version})",
+                    "timestamp":     datetime.now().isoformat(),
                     "features_analyzed": {
-                        "packets_per_second": stats.get("packets_per_second", 0),
-                        "active_connections": stats.get("active_connections", 0),
-                        "cpu_percent": stats.get("cpu_percent", 0),
-                        "memory_percent": stats.get("memory_percent", 0),
+                        "Flow Pkts/s":  flow.get("Flow Pkts/s", 0),
+                        "Tot Fwd Pkts": flow.get("Tot Fwd Pkts", 0),
                     },
-                    "recommendation": self._get_recommendation(threat_level, threat_type, attack_prob)
+                    "recommendation": self._get_recommendation(threat_level, threat_type, attack_prob),
                 }
+
             except Exception as e:
-                logger.warning(f"Fallback heuristique après erreur de prédiction: {e}")
-                return self._heuristic_analysis(stats)
-        else:
-            return self._heuristic_analysis(stats)
+                logger.warning(f"Erreur prédiction ML ({e}) — fallback heuristique.")
 
-    def _get_recommendation(self, level, threat_type, proba):
-        if level == "critical":
-            return f"🚨 URGENT: {threat_type} (probabilité {proba*100:.0f}%). Bloquer immédiatement l'IP source."
-        elif level == "warning":
-            return f"⚠️ ATTENTION: {threat_type} suspect. Surveiller le trafic."
-        elif level == "info":
-            return f"ℹ️ INFO: {threat_type}. Analyser les logs."
-        return f"✅ Trafic normal."
+        # Fallback: heuristic if no ML
+        return heuristic
 
-    def _heuristic_analysis(self, stats):
-        packets = stats.get("packets_per_second", 0)
-        conns = stats.get("active_connections", 0)
-        port = stats.get("ports_used", [80])[0] if stats.get("ports_used") else 80
 
-        if packets > 10000 or conns > 300:
-            level, type = "critical", "DDoS/Flood possible"
-        elif packets > 5000 or conns > 150:
-            level, type = "warning", "Trafic élevé"
-        elif port in [4444, 1337, 31337, 8888]:
-            level, type = "critical", "C2 Malware"
-        else:
-            level, type = "safe", "Normal"
-        return {
-            "threat_level": level,
-            "threat_type": type,
-            "confidence": 70.0,
-            "anomaly_score": 0.5,
-            "risk_score": 75 if level != "safe" else 25,
-            "model_used": "Heuristique",
-            "timestamp": datetime.now().isoformat(),
-            "features_analyzed": {"packets": packets, "connections": conns, "port": port},
-            "recommendation": self._get_recommendation(level, type, 0.75 if level != "safe" else 0.25)
-        }
-
-# Instance globale
+# ─────────────────────────────────────────────────────────────────────────────
+# Instance globale utilisée par main.py
+# ─────────────────────────────────────────────────────────────────────────────
 AI_MODEL = NetworkGuardAI()

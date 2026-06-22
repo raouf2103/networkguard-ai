@@ -1,37 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Activity, Cpu, AlertTriangle, Shield, RefreshCw, Database, CheckCircle, XCircle, Key, Copy, Server } from 'lucide-react';
 import { apiFetch } from './api';
 import { LOCALE_BY_LANG, useLanguage } from './i18n';
 
-export default function AgentPage() {
+export default function AgentPage({ autoRefresh, setAutoRefresh, threats, lastUpdate, error, fetchData }) {
   const { language, t } = useLanguage();
-  const [threats, setThreats] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [lastUpdate, setLastUpdate] = useState(null);
-  const [autoRefresh, setAutoRefresh] = useState(false);
-  const [error, setError] = useState(null);
   const [tokenLabel, setTokenLabel] = useState('PC Principal');
   const [newToken, setNewToken] = useState('');
   const [registeredAgents, setRegisteredAgents] = useState([]);
   const [tokenLoading, setTokenLoading] = useState(false);
-  const intervalRef = useRef(null);
   const locale = LOCALE_BY_LANG[language] || 'fr-FR';
 
-  const fetchData = async () => {
+  const handleFetchData = async () => {
     setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch(`/api/agent/realtime?t=${Date.now()}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setThreats(data.real_threats || []);
-      setLastUpdate(new Date().toLocaleTimeString(locale));
-    } catch (err) {
-      console.error('Fetch error:', err);
-      setError(t('agent.backendError'));
-    } finally {
-      setLoading(false);
-    }
+    await fetchData();
+    setLoading(false);
   };
 
   const fetchAgents = async () => {
@@ -41,14 +25,13 @@ export default function AgentPage() {
         const data = await res.json();
         setRegisteredAgents(data.agents || []);
       }
-    } catch (err) {
-      console.error(err);
+    } catch (e) {
+      console.error(e);
     }
   };
 
   const createEnrollmentToken = async () => {
     setTokenLoading(true);
-    setError(null);
     setNewToken('');
     try {
       const res = await apiFetch('/api/agent/enrollment-tokens', {
@@ -60,8 +43,8 @@ export default function AgentPage() {
       if (!res.ok) throw new Error(data.detail || 'Token creation failed');
       setNewToken(data.enrollment_token);
       await fetchAgents();
-    } catch (err) {
-      setError(err.message || t('agent.backendError'));
+    } catch (e) {
+      console.error(e);
     } finally {
       setTokenLoading(false);
     }
@@ -77,20 +60,6 @@ export default function AgentPage() {
   };
 
   useEffect(() => {
-    if (autoRefresh) {
-      intervalRef.current = setInterval(fetchData, 10000);
-      return () => {
-        if (intervalRef.current) clearInterval(intervalRef.current);
-      };
-    }
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-  }, [autoRefresh, language]);
-
-  useEffect(() => {
-    fetchData();
     fetchAgents();
   }, [language]);
 
@@ -131,7 +100,7 @@ export default function AgentPage() {
             <Activity size={14} />
             {autoRefresh ? t('agent.autoOn') : t('agent.autoOff')}
           </button>
-          <button style={s.btnPrimary} onClick={fetchData} disabled={loading}>
+          <button style={s.btnPrimary} onClick={handleFetchData} disabled={loading}>
             <RefreshCw size={14} style={{ animation: loading ? 'spin 1s linear infinite' : 'none' }} />
             {loading ? t('agent.refreshing') : t('common.refresh')}
           </button>
@@ -290,7 +259,7 @@ const s = {
   cardTitle: { display: 'flex', alignItems: 'center', gap: 8, color: '#f0f0ff', fontSize: 15, fontWeight: 600, marginBottom: 16 },
   table: { width: '100%', overflowX: 'auto' },
   tableHead: { display: 'grid', gridTemplateColumns: '90px 160px 130px 70px 80px 160px', gap: 8, padding: '8px 0', borderBottom: '1px solid #222', color: '#aaa', fontSize: 11, fontWeight: 700, letterSpacing: 0.5 },
-  tableRow: { display: 'grid', gridTemplateColumns: '90px 160px 130px 70px 80px 160px', gap: 8, padding: '12px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: 12, alignItems: 'center' },
+  tableRow: { display: 'grid', gridTemplateColumns: '90px 160px 130px 70px 80px 160px', gap: 8, padding: '12px 0', borderBottom: '1px solid rgba(255,255,255,0.04)', fontSize: 12, alignItems: 'center' },
   levelBadge: { fontSize: 10, fontWeight: 700, border: '1px solid', borderRadius: 20, padding: '3px 10px', display: 'inline-block' },
   empty: { textAlign: 'center', padding: '60px 0', color: '#aaa' },
   errorMsg: { background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 12, padding: '12px 16px', color: '#f87171', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 },
@@ -301,5 +270,5 @@ const s = {
   tokenBox: { marginTop: 14, background: '#0a0a0f', border: '1px dashed rgba(0,255,136,0.4)', borderRadius: 10, padding: 14 },
   tokenLabel: { color: '#00ff88', fontSize: 12, fontWeight: 700, marginBottom: 8 },
   tokenValue: { color: '#fff', fontFamily: 'monospace', fontSize: 13, wordBreak: 'break-all', marginBottom: 10 },
-  agentRow: { display: 'flex', gap: 16, flexWrap: 'wrap', padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: 12 },
+  agentRow: { display: 'flex', gap: 16, flexWrap: 'wrap', padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.04)', fontSize: 12 },
 };

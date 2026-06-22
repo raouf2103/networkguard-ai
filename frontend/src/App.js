@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Shield, AlertTriangle, Activity, Wifi, Bell, Settings, Server, Lock, Eye, ChevronUp, ChevronDown, LogOut } from 'lucide-react';
 import Login3D from './Login3D';
@@ -8,7 +8,7 @@ import AppareilsPage from './AppareilsPage';
 import RapportsPage from './RapportsPage';
 import ParametresPage from './ParametresPage';
 import SuperAdminDashboard from './SuperAdminDashboard';
-import { apiFetch } from './api';
+import { apiFetch, apiLogout } from './api';
 import { LOCALE_BY_LANG, useLanguage } from './i18n';
 import './App.css';
 
@@ -95,6 +95,17 @@ export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
 
+  // Agent auto-scan state
+  const [agentAutoRefresh, setAgentAutoRefresh] = useState(() => {
+    const saved = localStorage.getItem('agentAutoRefresh');
+    return saved === 'true';
+  });
+  const [agentThreats, setAgentThreats] = useState([]);
+  const [agentLastUpdate, setAgentLastUpdate] = useState(null);
+  const [agentError, setAgentError] = useState(null);
+  const agentIntervalRef = useRef(null);
+  const agentLocale = LOCALE_BY_LANG[language] || 'fr-FR';
+
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
@@ -113,6 +124,48 @@ export default function App() {
       setLoggedIn(true);
     }
   }, []);
+
+  // Agent data fetching function
+  const fetchAgentData = async () => {
+    setAgentError(null);
+    try {
+      const res = await apiFetch(`/api/agent/realtime?t=${Date.now()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setAgentThreats(data.real_threats || []);
+      setAgentLastUpdate(new Date().toLocaleTimeString(agentLocale));
+    } catch (e) {
+      console.error('Fetch error:', e);
+      setAgentError(t('agent.backendError'));
+    }
+  };
+
+  // Save auto-scan state to localStorage
+  useEffect(() => {
+    localStorage.setItem('agentAutoRefresh', agentAutoRefresh.toString());
+  }, [agentAutoRefresh]);
+
+  // Auto-scan interval logic
+  useEffect(() => {
+    if (agentAutoRefresh && loggedIn && currentUser?.role !== 'superadmin') {
+      agentIntervalRef.current = setInterval(fetchAgentData, 10000);
+      fetchAgentData();
+      return () => {
+        if (agentIntervalRef.current) clearInterval(agentIntervalRef.current);
+      };
+    }
+    if (agentIntervalRef.current) {
+      clearInterval(agentIntervalRef.current);
+      agentIntervalRef.current = null;
+    }
+  }, [agentAutoRefresh, loggedIn, currentUser, language, t]);
+
+  // Initial data fetch for agent
+  useEffect(() => {
+    if (loggedIn && currentUser?.role !== 'superadmin') {
+      fetchAgentData();
+    }
+  }, [loggedIn, currentUser, language, t]);
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -148,7 +201,7 @@ export default function App() {
     };
     if (loggedIn && currentUser?.role !== 'superadmin') {
       fetchDashboard();
-      const interval = setInterval(fetchDashboard, 5000);
+      const interval = setInterval(fetchDashboard, 30000);
       return () => clearInterval(interval);
     }
   }, [loggedIn, currentUser, language, t]);
@@ -159,9 +212,8 @@ export default function App() {
     localStorage.setItem('user', JSON.stringify(user));
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('user');
-    localStorage.removeItem('impersonating');
+  const handleLogout = async () => {
+    await apiLogout();
     setLoggedIn(false);
     setCurrentUser(null);
   };
@@ -174,7 +226,14 @@ export default function App() {
 
   const renderContent = () => {
     switch(activeNav) {
-      case 'agent': return <AgentPage />;
+      case 'agent': return <AgentPage 
+        autoRefresh={agentAutoRefresh} 
+        setAutoRefresh={setAgentAutoRefresh}
+        threats={agentThreats}
+        lastUpdate={agentLastUpdate}
+        error={agentError}
+        fetchData={fetchAgentData}
+      />;
       case 'threats': return <MenacesPage />;
       case 'devices': return <AppareilsPage />;
       case 'reports': return <RapportsPage />;

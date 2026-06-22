@@ -45,11 +45,8 @@ redis_url = os.getenv("NETWORKGUARD_REDIS_URL", "redis://localhost:6379/0")
 cookie_secure = os.getenv("NETWORKGUARD_COOKIE_SECURE", "true").lower() == "true"
 csrf_cookie_name = "networkguard_csrf"
 unsafe_methods = {"POST", "PUT", "PATCH", "DELETE"}
-superadmin_ip_whitelist = {
-    ip.strip()
-    for ip in os.getenv("NETWORKGUARD_SUPERADMIN_IP_WHITELIST", "127.0.0.1,::1").split(",")
-    if ip.strip()
-}
+# Superadmin IP whitelist disabled for development
+superadmin_ip_whitelist = set()
 
 limiter = Limiter(
     key_func=get_remote_address,
@@ -191,23 +188,41 @@ def scoped_threats(db: Session, current_user: dict):
     return query
 
 
+def scoped_devices(db: Session, current_user: dict):
+    query = db.query(NetworkDevice)
+    if current_user["role"] != "superadmin":
+        query = query.filter(NetworkDevice.company_id == current_user["company_id"])
+    return query
+
+
 def verify_agent_key(x_agent_key: str | None, db: Session | None = None):
     if not agent_api_key_hash and not x_agent_key:
         return
     if not x_agent_key:
         raise HTTPException(status_code=401, detail="Agent API key required")
+    
+    # Debug logging
+    print(f"[DEBUG] verify_agent_key: x_agent_key received (first 10 chars): {x_agent_key[:10] if x_agent_key else 'None'}")
+    print(f"[DEBUG] verify_agent_key: agent_api_key_hash configured: {agent_api_key_hash[:10] if agent_api_key_hash else 'None'}")
+    
     if agent_api_key_hash and secure_compare_sha256(x_agent_key, agent_api_key_hash):
+        print("[DEBUG] verify_agent_key: Matched global agent API key")
         return
     if db is not None:
         key_hash = sha256_hex(x_agent_key)
+        print(f"[DEBUG] verify_agent_key: Checking DB with key hash (first 10 chars): {key_hash[:10]}")
+        
         agent = db.query(RegisteredAgent).filter(
             RegisteredAgent.agent_key_hash == key_hash,
             RegisteredAgent.active == True,
         ).first()
+        
+        print(f"[DEBUG] verify_agent_key: DB agent found: {agent is not None}")
         if agent:
             agent.last_seen_at = datetime.utcnow()
             db.commit()
             return
+    print(f"[DEBUG] verify_agent_key: Invalid agent API key")
     raise HTTPException(status_code=403, detail="Invalid agent API key")
 
 
@@ -240,9 +255,11 @@ def audit_log(db: Session, actor_user_id: int | None, action: str, request: Requ
 def require_superadmin(current_user: dict, request: Request):
     if current_user["role"] != "superadmin":
         raise HTTPException(status_code=403, detail="Non autorisé")
-    #client_ip = get_remote_address(request)
-    #if superadmin_ip_whitelist and client_ip not in superadmin_ip_whitelist:
-    #    raise HTTPException(status_code=403, detail="Adresse IP non autorisée pour SuperAdmin")
+    client_ip = get_remote_address(request)
+    print(f"[DEBUG] require_superadmin: client_ip = {client_ip}, whitelist = {superadmin_ip_whitelist}")
+    if superadmin_ip_whitelist and client_ip not in superadmin_ip_whitelist:
+        print(f"[DEBUG] require_superadmin: IP NOT in whitelist, raising 403")
+        raise HTTPException(status_code=403, detail="Adresse IP non autorisée pour SuperAdmin")
 
 @app.on_event("startup")
 def startup():
@@ -425,80 +442,145 @@ def list_registered_agents(db: Session = Depends(get_db), current_user: dict = D
                 "registered_at": str(a.registered_at),
                 "last_seen_at": str(a.last_seen_at),
             }
-            for a in agents
+            for t in agents
         ]
     }
 
 
 def process_agent_data(data: dict, db: Session, x_agent_key: str | None = None):
-    packets = data.get("packets_per_second", 0)
-    connections = data.get("active_connections", 0)
-    ports = data.get("ports_used", [80])
-    port = ports[0] if ports else 80
+    company_id = resolve_agent_company_id(data, db, x_agent_key)
+    print(f"[DEBUG] process_agent_data: company_id={company_id}")
+    hostname = data.get("hostname", "unknown")
+    real_ip = data.get("ip", "unknown")
     cpu = data.get("cpu_percent", 0)
     memory = data.get("memory_percent", 0)
-    company_id = resolve_agent_company_id(data, db, x_agent_key)
 
-    analysis = AI_MODEL.analyze(data)
-    analysis["hostname"] = data.get("hostname", "unknown")
-    analysis["real_ip"] = data.get("ip", "unknown")
-    analysis["cpu"] = cpu
-    analysis["memory"] = memory
+    flows = data.get("flows", [])
+    print(f"[DEBUG] process_agent_data: {len(flows)} flows received")
+    if not flows:
+        return {"success": True, "message": "Heartbeat received, no flows"}
 
-    log = ThreatLog(
-        ip=data.get("ip", "unknown"),
-        threat_level=analysis["threat_level"],
-        threat_type=analysis["threat_type"],
-        anomaly_score=analysis["anomaly_score"],
-        port=port,
-        packets=packets,
-        connections=connections,
-        company_id=company_id
-    )
-    db.add(log)
-    db.commit()
-    db.refresh(log)
-
-    alert_payload = {
-        "event": "threat_detected",
-        "company_id": company_id,
-        "threat": {
-            "id": log.id,
-            "ip": log.ip,
-            "threat_level": log.threat_level,
-            "threat_type": log.threat_type,
-            "anomaly_score": log.anomaly_score,
-            "port": log.port,
-            "packets": log.packets,
-            "connections": log.connections,
-            "detected_at": log.detected_at.isoformat() if log.detected_at else None,
-            "hostname": analysis.get("hostname"),
-            "cpu": analysis.get("cpu"),
-            "memory": analysis.get("memory"),
-        },
-    }
-    connection_manager.broadcast_from_sync(company_id, alert_payload)
-
-    # Email alert
-    if analysis["threat_level"] in ["critical", "warning"]:
-        try:
-            company = db.query(Company).filter(Company.id == company_id).first()
-            if company and company.email:
-                send_critical_alert(
-                    to=company.email,
-                    company_name=company.name,
-                    threat_type=analysis["threat_type"],
-                    threat_level=analysis["threat_level"],
-                    ip=data.get("ip", "unknown"),
-                    port=port,
-                    anomaly_score=analysis["anomaly_score"],
-                    packets=packets,
-                    connections=connections,
-                    recommendation=analysis.get("recommendation", "Verifier le reseau")
+    threats_detected = []
+    
+    for i, flow in enumerate(flows):
+        analysis = AI_MODEL.analyze(flow)
+        print(f"[DEBUG] Flow {i}: threat_level={analysis['threat_level']}, threat_type={analysis['threat_type']}")
+        
+        # Email alert variables
+        port = flow.get("Dst Port", 80)
+        packets = flow.get("Tot Fwd Pkts", 0) + flow.get("Tot Bwd Pkts", 0)
+        connections = 1
+        
+        src_ip = flow.get("Src IP", real_ip)
+        
+        # Always save flow to DB for dashboard (even if safe)
+        log = ThreatLog(
+            ip=src_ip,
+            dst_ip=flow.get("Dst IP"),
+            threat_level=analysis["threat_level"],
+            threat_type=analysis["threat_type"],
+            anomaly_score=analysis["anomaly_score"],
+            port=port,
+            packets=packets,
+            connections=connections,
+            company_id=company_id
+        )
+        db.add(log)
+        db.flush()
+        db.refresh(log)
+        
+        # Only add NetworkDevice if it's a private IP (local network)
+        is_private_ip = False
+        if src_ip:
+            if src_ip.startswith("10."):
+                is_private_ip = True
+            elif src_ip.startswith("192.168."):
+                is_private_ip = True
+            elif src_ip.startswith("172."):
+                # 172.16.0.0 - 172.31.255.255
+                try:
+                    second_octet = int(src_ip.split(".")[1])
+                    if 16 <= second_octet <=31:
+                        is_private_ip = True
+                except:
+                    pass
+        
+        if is_private_ip:
+            # Update or create NetworkDevice
+            device = db.query(NetworkDevice).filter(
+                NetworkDevice.company_id == company_id,
+                NetworkDevice.ip == src_ip
+            ).first()
+            
+            if not device:
+                device = NetworkDevice(
+                    ip=src_ip,
+                    name=f"Device {src_ip}",
+                    status="safe",
+                    os="Unknown",
+                    risk_score=0.0,
+                    company_id=company_id
                 )
-        except Exception as e:
-            print(f"[EMAIL ERROR] {e}")
-    return analysis
+                db.add(device)
+                db.flush()
+                db.refresh(device)
+            
+            # Update device
+            device.last_seen = datetime.now()
+            if analysis["threat_level"] == "critical":
+                device.status = "danger"
+                device.risk_score = max(device.risk_score, 0.8)
+            elif analysis["threat_level"] == "warning":
+                device.status = "caution"
+                device.risk_score = max(device.risk_score, 0.5)
+            else:
+                device.risk_score = max(device.risk_score * 0.9, 0)
+                if device.risk_score < 0.3:
+                    device.status = "safe"
+        
+        if analysis["threat_level"] != "safe":
+            alert_payload = {
+                "event": "threat_detected",
+                "company_id": company_id,
+                "threat": {
+                    "id": log.id,
+                    "ip": log.ip,
+                    "threat_level": log.threat_level,
+                    "threat_type": log.threat_type,
+                    "anomaly_score": log.anomaly_score,
+                    "port": log.port,
+                    "packets": log.packets,
+                    "connections": log.connections,
+                    "detected_at": log.detected_at.isoformat() if log.detected_at else None,
+                    "hostname": hostname,
+                    "cpu": cpu,
+                    "memory": memory,
+                },
+            }
+            connection_manager.broadcast_from_sync(company_id, alert_payload)
+            threats_detected.append(alert_payload)
+
+            if analysis["threat_level"] in ["critical", "warning"]:
+                try:
+                    company = db.query(Company).filter(Company.id == company_id).first()
+                    if company and company.email:
+                        send_critical_alert(
+                            to=company.email,
+                            company_name=company.name,
+                            threat_type=analysis["threat_type"],
+                            threat_level=analysis["threat_level"],
+                            ip=src_ip,
+                            port=port,
+                            anomaly_score=analysis["anomaly_score"],
+                            packets=packets,
+                            connections=connections,
+                            recommendation=analysis.get("recommendation", "Verifier le reseau")
+                        )
+                except Exception as e:
+                    print(f"[EMAIL ERROR] {e}")
+
+    db.commit()
+    return {"success": True, "threats_processed": len(threats_detected)}
 
 @app.get("/api/agent/realtime")
 def get_realtime(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
@@ -570,13 +652,10 @@ def login(request: Request, data: dict, db: Session = Depends(get_db)):
     access_token = create_access_token(user.id, user.role, user.company_id, csrf_token)
     response = JSONResponse(content={
         "success": True,
-        "token": access_token,
-        "access_token": access_token,
-        "refresh_token": refresh_token,
-        "csrf_token": csrf_token,
         "token_type": "bearer",
         "expires_in": 15 * 60,
-        "user": serialize_user(user)
+        "user": serialize_user(user),
+        "csrf_token": csrf_token
     })
     response.set_cookie("networkguard_access", access_token, httponly=True, secure=cookie_secure, samesite="strict", max_age=15 * 60)
     response.set_cookie("networkguard_refresh", refresh_token, httponly=True, secure=cookie_secure, samesite="strict", max_age=30 * 24 * 60 * 60)
@@ -610,12 +689,10 @@ def refresh_access_token(request: Request, data: dict, db: Session = Depends(get
     db.commit()
     response = JSONResponse(content={
         "success": True,
-        "token": access_token,
-        "access_token": access_token,
-        "csrf_token": csrf_token,
         "token_type": "bearer",
         "expires_in": 15 * 60,
         "user": serialize_user(user),
+        "csrf_token": csrf_token
     })
     response.set_cookie("networkguard_access", access_token, httponly=True, secure=cookie_secure, samesite="strict", max_age=15 * 60)
     response.set_cookie(csrf_cookie_name, csrf_token, httponly=False, secure=cookie_secure, samesite="strict", max_age=30 * 24 * 60 * 60)
@@ -642,9 +719,12 @@ def logout(request: Request, data: dict, db: Session = Depends(get_db)):
 
 @app.get("/api/superadmin/stats")
 def superadmin_stats(request: Request, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    print("[DEBUG] superadmin_stats called!")
+    print(f"[DEBUG] current_user: {current_user}")
     require_superadmin(current_user, request)
     
     companies = db.query(Company).all()
+    print(f"[DEBUG] Found {len(companies)} companies in DB")
     total_users = db.query(User).filter(User.role != "superadmin").count()
     total_threats = db.query(ThreatLog).count()
     
@@ -654,7 +734,7 @@ def superadmin_stats(request: Request, db: Session = Depends(get_db), current_us
         if 0 < days_left < 7:
             expiring_soon += 1
     
-    return {
+    response = {
         "total_companies": len(companies),
         "active_companies": len([c for c in companies if c.active]),
         "total_users": total_users,
@@ -675,6 +755,9 @@ def superadmin_stats(request: Request, db: Session = Depends(get_db), current_us
             } for c in companies
         ]
     }
+    
+    print(f"[DEBUG] Returning superadmin_stats response: {response}")
+    return response
 
 @app.get("/api/superadmin/company/threats/{company_id}")
 def get_company_threats(company_id: int, request: Request, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
@@ -686,6 +769,7 @@ def get_company_threats(company_id: int, request: Request, db: Session = Depends
             {
                 "id": t.id,
                 "ip": t.ip,
+                "dst_ip": t.dst_ip,
                 "threat_level": t.threat_level,
                 "threat_type": t.threat_type,
                 "detected_at": str(t.detected_at)
@@ -996,8 +1080,9 @@ def get_company_status(db: Session = Depends(get_db), current_user: dict = Depen
 @app.get("/api/stats")
 def get_stats(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     threats_query = scoped_threats(db, current_user)
+    devices_query = scoped_devices(db, current_user)
     threats_count = threats_query.count()
-    devices = threats_query.distinct(ThreatLog.ip).count() or 1
+    devices = devices_query.count() or 1
     return {
         "threats_blocked": threats_count,
         "devices_monitored": devices,
@@ -1015,6 +1100,7 @@ def get_history(db: Session = Depends(get_db), current_user: dict = Depends(get_
         {
             "id": t.id,
             "ip": mask_ip(t.ip, current_user["role"]),
+            "dst_ip": mask_ip(t.dst_ip, current_user["role"]) if t.dst_ip else None,
             "threat_level": t.threat_level,
             "threat_type": mask_sensitive_text(t.threat_type, current_user["role"]),
             "anomaly_score": t.anomaly_score,
@@ -1038,12 +1124,21 @@ def get_alerts(db: Session = Depends(get_db), current_user: dict = Depends(get_c
 
 @app.get("/api/devices")
 def get_devices(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
-    threats = scoped_threats(db, current_user).all()
-    unique_ips = list(set([mask_ip(t.ip, current_user["role"]) for t in threats]))
-    if not unique_ips:
+    devices = scoped_devices(db, current_user).order_by(NetworkDevice.last_seen.desc()).all()
+    if not devices:
         return {"devices": [{"name": "Agent Actif", "ip": "En attente de données", "status": "safe", "os": "Inconnu"}]}
-    devices = [{"name": f"Appareil {i+1}", "ip": ip, "status": "safe", "os": "Détecté par Agent"} for i, ip in enumerate(unique_ips)]
-    return {"devices": devices}
+    return {"devices": [
+        {
+            "id": d.id,
+            "name": d.name,
+            "ip": mask_ip(d.ip, current_user["role"]),
+            "status": d.status,
+            "os": d.os,
+            "risk_score": d.risk_score,
+            "last_seen": str(d.last_seen)
+        }
+        for d in devices
+    ]}
 
 @app.get("/api/traffic")
 def get_traffic(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
