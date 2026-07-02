@@ -24,13 +24,18 @@ from security import (
 from sanitization import sanitize_payload
 from data_privacy import mask_ip, mask_sensitive_text
 from datetime import datetime, timedelta
+import json
 import os
 import random
 import secrets
 import asyncio
 from dotenv import load_dotenv
+from pydantic import BaseModel
+import redis
 
 load_dotenv()
+
+ENV = os.getenv("NETWORKGUARD_ENV", "development").lower()
 
 app = FastAPI(title="NetworkGuard AI API", version="2.0")
 
@@ -42,6 +47,7 @@ if "*" in allowed_origins:
 agent_api_key = os.getenv("NETWORKGUARD_AGENT_API_KEY", "").strip()
 agent_api_key_hash = os.getenv("NETWORKGUARD_AGENT_API_KEY_HASH", sha256_hex(agent_api_key) if agent_api_key else "").strip()
 redis_url = os.getenv("NETWORKGUARD_REDIS_URL", "redis://localhost:6379/0")
+redis_client = redis.from_url(redis_url, decode_responses=True)
 cookie_secure = os.getenv("NETWORKGUARD_COOKIE_SECURE", "true").lower() == "true"
 csrf_cookie_name = "networkguard_csrf"
 unsafe_methods = {"POST", "PUT", "PATCH", "DELETE"}
@@ -138,14 +144,26 @@ async def csrf_middleware(request: Request, call_next):
     exempt_paths = {"/api/auth/login", "/api/auth/refresh", "/api/agent/data", "/api/agent/report", "/api/agent/enroll"}
     if request.method.upper() in unsafe_methods and request.url.path.startswith("/api/") and request.url.path not in exempt_paths:
         cookie_token = request.cookies.get(csrf_cookie_name)
-        header_token = request.headers.get("X-CSRF-Token")
+        header_token = request.headers.get("x-csrf-token")
         csrf_ok = False
-        if cookie_token and header_token:
-            csrf_ok = secure_compare_sha256(header_token, sha256_hex(cookie_token))
-        if not csrf_ok and header_token:
-            auth = request.headers.get("Authorization", "")
-            payload = decode_access_token(auth.split(" ", 1)[1].strip()) if auth.lower().startswith("bearer ") else None
-            csrf_ok = bool(payload and payload.get("csrf_hash") and secure_compare_sha256(header_token, payload["csrf_hash"]))
+        
+        if header_token:
+            # First, check if we have the access token in cookies
+            access_token = request.cookies.get("networkguard_access")
+            if access_token:
+                payload = decode_access_token(access_token)
+                if payload and payload.get("csrf_hash"):
+                    # Verify header token against the hash securely stored in JWT
+                    csrf_ok = secure_compare_sha256(header_token, payload["csrf_hash"])
+            
+            # Fallback for API clients using Authorization header
+            if not csrf_ok:
+                auth = request.headers.get("Authorization", "")
+                if auth.lower().startswith("bearer "):
+                    payload = decode_access_token(auth.split(" ", 1)[1].strip())
+                    if payload and payload.get("csrf_hash"):
+                        csrf_ok = secure_compare_sha256(header_token, payload["csrf_hash"])
+                        
         if not csrf_ok:
             return JSONResponse(status_code=403, content={"detail": "CSRF token invalide"})
     return await call_next(request)
@@ -201,28 +219,32 @@ def verify_agent_key(x_agent_key: str | None, db: Session | None = None):
     if not x_agent_key:
         raise HTTPException(status_code=401, detail="Agent API key required")
     
-    # Debug logging
-    print(f"[DEBUG] verify_agent_key: x_agent_key received (first 10 chars): {x_agent_key[:10] if x_agent_key else 'None'}")
-    print(f"[DEBUG] verify_agent_key: agent_api_key_hash configured: {agent_api_key_hash[:10] if agent_api_key_hash else 'None'}")
+    if ENV == "development":
+        print(f"[DEBUG] verify_agent_key: x_agent_key received (first 10 chars): {x_agent_key[:10] if x_agent_key else 'None'}")
+        print(f"[DEBUG] verify_agent_key: agent_api_key_hash configured: {agent_api_key_hash[:10] if agent_api_key_hash else 'None'}")
     
     if agent_api_key_hash and secure_compare_sha256(x_agent_key, agent_api_key_hash):
-        print("[DEBUG] verify_agent_key: Matched global agent API key")
+        if ENV == "development":
+            print("[DEBUG] verify_agent_key: Matched global agent API key")
         return
     if db is not None:
         key_hash = sha256_hex(x_agent_key)
-        print(f"[DEBUG] verify_agent_key: Checking DB with key hash (first 10 chars): {key_hash[:10]}")
+        if ENV == "development":
+            print(f"[DEBUG] verify_agent_key: Checking DB with key hash (first 10 chars): {key_hash[:10]}")
         
         agent = db.query(RegisteredAgent).filter(
             RegisteredAgent.agent_key_hash == key_hash,
             RegisteredAgent.active == True,
         ).first()
         
-        print(f"[DEBUG] verify_agent_key: DB agent found: {agent is not None}")
+        if ENV == "development":
+            print(f"[DEBUG] verify_agent_key: DB agent found: {agent is not None}")
         if agent:
             agent.last_seen_at = datetime.utcnow()
             db.commit()
             return
-    print(f"[DEBUG] verify_agent_key: Invalid agent API key")
+    if ENV == "development":
+        print(f"[DEBUG] verify_agent_key: Invalid agent API key")
     raise HTTPException(status_code=403, detail="Invalid agent API key")
 
 
@@ -256,9 +278,11 @@ def require_superadmin(current_user: dict, request: Request):
     if current_user["role"] != "superadmin":
         raise HTTPException(status_code=403, detail="Non autorisé")
     client_ip = get_remote_address(request)
-    print(f"[DEBUG] require_superadmin: client_ip = {client_ip}, whitelist = {superadmin_ip_whitelist}")
+    if ENV == "development":
+        print(f"[DEBUG] require_superadmin: client_ip = {client_ip}, whitelist = {superadmin_ip_whitelist}")
     if superadmin_ip_whitelist and client_ip not in superadmin_ip_whitelist:
-        print(f"[DEBUG] require_superadmin: IP NOT in whitelist, raising 403")
+        if ENV == "development":
+            print(f"[DEBUG] require_superadmin: IP NOT in whitelist, raising 403")
         raise HTTPException(status_code=403, detail="Adresse IP non autorisée pour SuperAdmin")
 
 @app.on_event("startup")
@@ -449,14 +473,16 @@ def list_registered_agents(db: Session = Depends(get_db), current_user: dict = D
 
 def process_agent_data(data: dict, db: Session, x_agent_key: str | None = None):
     company_id = resolve_agent_company_id(data, db, x_agent_key)
-    print(f"[DEBUG] process_agent_data: company_id={company_id}")
+    if ENV == "development":
+        print(f"[DEBUG] process_agent_data: company_id={company_id}")
     hostname = data.get("hostname", "unknown")
     real_ip = data.get("ip", "unknown")
     cpu = data.get("cpu_percent", 0)
     memory = data.get("memory_percent", 0)
 
     flows = data.get("flows", [])
-    print(f"[DEBUG] process_agent_data: {len(flows)} flows received")
+    if ENV == "development":
+        print(f"[DEBUG] process_agent_data: {len(flows)} flows received")
     if not flows:
         return {"success": True, "message": "Heartbeat received, no flows"}
 
@@ -464,7 +490,8 @@ def process_agent_data(data: dict, db: Session, x_agent_key: str | None = None):
     
     for i, flow in enumerate(flows):
         analysis = AI_MODEL.analyze(flow)
-        print(f"[DEBUG] Flow {i}: threat_level={analysis['threat_level']}, threat_type={analysis['threat_type']}")
+        if ENV == "development":
+            print(f"[DEBUG] Flow {i}: threat_level={analysis['threat_level']}, threat_type={analysis['threat_type']}")
         
         # Email alert variables
         port = flow.get("Dst Port", 80)
@@ -854,7 +881,11 @@ def get_admin_users(db: Session = Depends(get_db), current_user: dict = Depends(
 def create_company(request: Request, data: dict, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
     require_superadmin(current_user, request)
 
-    data = sanitize_payload(data, {"name", "email", "admin_name", "admin_email", "plan"})
+    data = sanitize_payload(data, {"name", "email", "admin_name", "admin_email", "plan", "admin_password"})
+    
+    admin_password = data.get("admin_password")
+    if ENV == "production" and not admin_password:
+        raise HTTPException(status_code=400, detail="Admin password is required in production")
     
     company = Company(
         name=data.get("name"),
@@ -868,7 +899,7 @@ def create_company(request: Request, data: dict, db: Session = Depends(get_db), 
     user = User(
         name=data.get("admin_name", "Admin"),
         email=data.get("admin_email"),
-        password=hash_password(data.get("admin_password", "admin123")),
+        password=hash_password(admin_password or "admin123"),
         role="admin",
         company_id=company.id
     )
@@ -980,12 +1011,16 @@ def create_company_user(request: Request, data: dict, db: Session = Depends(get_
     if current_user["role"] != "superadmin" and current_user["company_id"] != company_id:
         raise HTTPException(status_code=403, detail="Non autorisé")
     
-    data = sanitize_payload(data, {"name", "email", "role"})
+    data = sanitize_payload(data, {"name", "email", "role", "password"})
+    
+    password = data.get("password")
+    if ENV == "production" and not password:
+        raise HTTPException(status_code=400, detail="Password is required in production")
 
     user = User(
         name=data.get("name"),
         email=data.get("email"),
-        password=hash_password(data.get("password", "user123")),
+        password=hash_password(password or "user123"),
         role=data.get("role", "viewer"),
         company_id=company_id
     )
@@ -1083,13 +1118,17 @@ def get_stats(db: Session = Depends(get_db), current_user: dict = Depends(get_cu
     devices_query = scoped_devices(db, current_user)
     threats_count = threats_query.count()
     devices = devices_query.count() or 1
+    # Calculate a simple security score based on threat severity
+    critical = threats_query.filter(ThreatLog.threat_level == "critical").count()
+    warning = threats_query.filter(ThreatLog.threat_level == "warning").count()
+    total = threats_count
+    security_score = 100 - min(100, (critical * 10) + (warning * 3))
     return {
         "threats_blocked": threats_count,
         "devices_monitored": devices,
         "active_alerts": threats_query.filter(ThreatLog.threat_level.in_(["warning", "critical"])).count(),
-        "security_score": 95,
-        "ai_status": "active",
-        "model_accuracy": 94.27,
+        "security_score": max(0, security_score),
+        "ai_status": "active" if AI_MODEL.is_loaded else "heuristic",
         "timestamp": datetime.now().isoformat()
     }
 
@@ -1139,6 +1178,43 @@ def get_devices(db: Session = Depends(get_db), current_user: dict = Depends(get_
         }
         for d in devices
     ]}
+
+class DeviceAction(BaseModel):
+    action: str
+
+@app.post("/api/devices/{device_id}/action")
+def device_action(device_id: int, body: DeviceAction, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    device = db.query(NetworkDevice).filter(NetworkDevice.id == device_id).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    if body.action == "block":
+        device.status = "blocked"
+    elif body.action == "isolate":
+        device.status = "isolated"
+    elif body.action == "ignore":
+        device.status = "safe"
+    else:
+        raise HTTPException(status_code=400, detail="Invalid action")
+    db.commit()
+    return {"ok": True, "status": device.status, "message": f"Device {device.name} is now {device.status}"}
+
+class UserSettings(BaseModel):
+    notifications: bool
+    auto_scan: bool
+    scan_interval: int
+    dark_mode: bool
+
+@app.post("/api/settings")
+def save_settings(body: UserSettings, current_user: dict = Depends(get_current_user)):
+    redis_client.set(f"settings:{current_user['user_id']}", json.dumps(body.dict()))
+    return {"ok": True, "message": "Settings saved"}
+
+@app.get("/api/settings")
+def load_settings(current_user: dict = Depends(get_current_user)):
+    data = redis_client.get(f"settings:{current_user['user_id']}")
+    if data:
+        return json.loads(data)
+    return {"notifications": True, "auto_scan": True, "scan_interval": 10, "dark_mode": True}
 
 @app.get("/api/traffic")
 def get_traffic(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):

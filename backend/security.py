@@ -17,12 +17,24 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+ENV = os.getenv("NETWORKGUARD_ENV", "development").lower()
+
 
 ACCESS_TOKEN_MINUTES = int(os.getenv("NETWORKGUARD_ACCESS_TOKEN_MINUTES", "15"))
 REFRESH_TOKEN_DAYS = int(os.getenv("NETWORKGUARD_REFRESH_TOKEN_DAYS", "30"))
 ISSUER = os.getenv("NETWORKGUARD_TOKEN_ISSUER", "networkguard-ai")
 AUDIENCE = os.getenv("NETWORKGUARD_TOKEN_AUDIENCE", "networkguard-dashboard")
-LEGACY_SECRET_KEY = os.getenv("NETWORKGUARD_SECRET_KEY", "change-this-secret-before-production")
+LEGACY_SECRET_KEY = os.getenv("NETWORKGUARD_SECRET_KEY")
+
+if ENV == "production":
+    if not LEGACY_SECRET_KEY or LEGACY_SECRET_KEY == "change-this-secret-before-production":
+        raise ValueError("NETWORKGUARD_SECRET_KEY must be set to a strong secret in production")
+    
+    if not os.getenv("NETWORKGUARD_AES_GCM_KEY"):
+        raise ValueError("NETWORKGUARD_AES_GCM_KEY must be set in production (32 bytes, base64 encoded)")
+
+
+
 
 _password_hasher = PasswordHasher(
     time_cost=int(os.getenv("NETWORKGUARD_ARGON2_TIME_COST", "3")),
@@ -47,7 +59,9 @@ def _b64url_decode(data: str) -> bytes:
 def _read_key_from_env_or_file(env_name: str, file_env_name: str) -> str | None:
     value = os.getenv(env_name)
     if value:
-        return value.replace("\\n", "\n")
+        # Handle both escaped newlines (\\n) and literal backslash-n sequences
+        processed = value.replace("\\n", "\n").replace("\\\\", "\\")
+        return processed
     path = os.getenv(file_env_name)
     if path and Path(path).exists():
         return Path(path).read_text(encoding="utf-8")
@@ -72,6 +86,8 @@ _PRIVATE_KEY = _read_key_from_env_or_file("NETWORKGUARD_JWT_PRIVATE_KEY", "NETWO
 _PUBLIC_KEY = _read_key_from_env_or_file("NETWORKGUARD_JWT_PUBLIC_KEY", "NETWORKGUARD_JWT_PUBLIC_KEY_FILE")
 
 if not _PRIVATE_KEY or not _PUBLIC_KEY:
+    if ENV == "production":
+        raise ValueError("NETWORKGUARD_JWT_PRIVATE_KEY and NETWORKGUARD_JWT_PUBLIC_KEY (or their file equivalents) must be set in production")
     _PRIVATE_KEY, _PUBLIC_KEY = _generate_dev_rsa_keypair()
 
 
@@ -158,7 +174,7 @@ def create_csrf_token() -> str:
 
 
 def _aes_key() -> bytes:
-    raw = os.getenv("NETWORKGUARD_AES_GCM_KEY", "")
+    raw = os.getenv("NETWORKGUARD_AES_GCM_KEY")
     if raw:
         try:
             key = base64.b64decode(raw)
@@ -167,6 +183,10 @@ def _aes_key() -> bytes:
         if len(key) != 32:
             raise ValueError("NETWORKGUARD_AES_GCM_KEY must decode to exactly 32 bytes")
         return key
+    if ENV == "production":
+        raise ValueError("NETWORKGUARD_AES_GCM_KEY must be set in production")
+    if not LEGACY_SECRET_KEY:
+        raise ValueError("Either NETWORKGUARD_AES_GCM_KEY or NETWORKGUARD_SECRET_KEY must be set in development")
     return hashlib.sha256(LEGACY_SECRET_KEY.encode("utf-8")).digest()
 
 

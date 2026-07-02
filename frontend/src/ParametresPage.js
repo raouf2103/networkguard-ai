@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Settings, Shield, Bell, User, Key, Save } from 'lucide-react';
-import { API_BASE_URL } from './api';
+import React, { useState, useEffect } from 'react';
+import { Settings, Shield, Bell, User, Key, Save, CheckCircle, AlertTriangle } from 'lucide-react';
+import { API_BASE_URL, apiFetch } from './api';
 
 export default function ParametresPage() {
   const [notifications, setNotifications] = useState(true);
@@ -8,10 +8,55 @@ export default function ParametresPage() {
   const [scanInterval, setScanInterval] = useState(10);
   const [darkMode, setDarkMode] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [loadingSettings, setLoadingSettings] = useState(true);
 
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  // Load saved settings on mount
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const res = await apiFetch('/api/settings');
+        if (res.ok) {
+          const data = await res.json();
+          setNotifications(data.notifications ?? true);
+          setAutoScan(data.auto_scan ?? true);
+          setScanInterval(data.scan_interval ?? 10);
+          setDarkMode(data.dark_mode ?? true);
+        }
+      } catch (e) {
+        console.log('Could not load settings, using defaults');
+      }
+      setLoadingSettings(false);
+    };
+    loadSettings();
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const res = await apiFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          notifications,
+          auto_scan: autoScan,
+          scan_interval: parseInt(scanInterval),
+          dark_mode: darkMode,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (e) {
+      setSaveError(e.message || 'Erreur de sauvegarde');
+      setTimeout(() => setSaveError(''), 4000);
+    }
+    setSaving(false);
   };
 
   const Toggle = ({ value, onChange }) => (
@@ -38,10 +83,33 @@ export default function ParametresPage() {
           <div style={s.title}>Parametres</div>
           <div style={s.sub}>Configuration du systeme NetworkGuard AI</div>
         </div>
-        <button style={{ ...s.btn, background: saved ? 'rgba(0,255,136,0.15)' : 'linear-gradient(135deg,#00ff88,#00cc6a)', color: saved ? '#00ff88' : '#030712', border: saved ? '1px solid #00ff88' : 'none' }} onClick={handleSave}>
-          <Save size={14} />
-          {saved ? 'Sauvegarde!' : 'Sauvegarder'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {saveError && (
+            <div style={s.errorToast}>
+              <AlertTriangle size={14} /> {saveError}
+            </div>
+          )}
+          {saved && (
+            <div style={s.successToast}>
+              <CheckCircle size={14} /> Sauvegardé avec succès!
+            </div>
+          )}
+          <button
+            style={{
+              ...s.btn,
+              background: saved ? 'rgba(0,255,136,0.15)' : saving ? '#333' : 'linear-gradient(135deg,#00ff88,#00cc6a)',
+              color: saved ? '#00ff88' : '#030712',
+              border: saved ? '1px solid #00ff88' : 'none',
+              opacity: saving ? 0.7 : 1,
+              pointerEvents: saving ? 'none' : 'auto',
+            }}
+            onClick={handleSave}
+            disabled={saving}
+          >
+            <Save size={14} />
+            {saving ? 'Sauvegarde...' : saved ? 'Sauvegardé!' : 'Sauvegarder'}
+          </button>
+        </div>
       </div>
 
       {/* Profile */}
@@ -129,7 +197,7 @@ export default function ParametresPage() {
           </div>
           <div style={s.field}>
             <label style={s.label}>Base de donnees</label>
-            <input style={s.input} defaultValue="SQLite - networkguard.db" readOnly />
+            <input style={s.input} defaultValue="PostgreSQL" readOnly />
           </div>
         </div>
       </div>
@@ -165,6 +233,8 @@ const s = {
   title: { color: '#e6edf3', fontSize: 22, fontWeight: 700, marginBottom: 4 },
   sub: { color: '#7d8590', fontSize: 13 },
   btn: { display: 'flex', alignItems: 'center', gap: 6, borderRadius: 8, padding: '9px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.3s' },
+  successToast: { display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(0,255,136,0.1)', border: '1px solid rgba(0,255,136,0.3)', borderRadius: 8, padding: '8px 14px', color: '#00ff88', fontSize: 12, fontWeight: 600, animation: 'fadeIn 0.3s ease' },
+  errorToast: { display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '8px 14px', color: '#f87171', fontSize: 12, fontWeight: 600 },
   section: { background: '#0d1117', border: '1px solid #21262d', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
   sectionTitle: { display: 'flex', alignItems: 'center', gap: 8, color: '#e6edf3', fontSize: 15, fontWeight: 600, marginBottom: 20 },
   grid2: { display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 16 },

@@ -9,11 +9,16 @@ from security import hash_password
 
 load_dotenv()
 
+ENV = os.getenv("NETWORKGUARD_ENV", "development").lower()
+
 DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("NETWORKGUARD_DATABASE_URL", "sqlite:///./networkguard.db")
 if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
+
+if ENV == "production" and IS_SQLITE:
+    raise ValueError("PostgreSQL is required in production. Set NETWORKGUARD_DATABASE_URL or DATABASE_URL to a PostgreSQL connection string.")
 _connect_args = {"check_same_thread": False} if IS_SQLITE else {}
 _engine_options = {
     "connect_args": _connect_args,
@@ -226,6 +231,11 @@ def migrate_plaintext_passwords():
 
 
 def seed_data():
+    ENV = os.getenv("NETWORKGUARD_ENV", "development").lower()
+    if ENV != "development":
+        print("Seed data skipped (not in development environment)")
+        return
+    
     db = SessionLocal()
     try:
         if db.query(Company).count() == 0:
@@ -261,7 +271,7 @@ def seed_data():
             pw_clinic = "clinic123"
 
             print("="*40)
-            print("DEMO CREDENTIALS:")
+            print("DEMO CREDENTIALS (DEV ONLY):")
             print(f"admin@networkguard.dz : {pw_superadmin}")
             print(f"manager@pme-alger.dz  : {pw_pme}")
             print(f"it@elshifa.dz         : {pw_clinic}")

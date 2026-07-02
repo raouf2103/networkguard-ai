@@ -10,7 +10,7 @@ import requests
 from dotenv import load_dotenv
 
 # Only import security if we need it
-ENCRYPT_AGENT_PAYLOAD = os.getenv("NETWORKGUARD_ENCRYPT_AGENT_PAYLOAD", "false").lower() == "true"
+ENCRYPT_AGENT_PAYLOAD = os.getenv("NETWORKGUARD_ENCRYPT_AGENT_PAYLOAD", "true").lower() == "true"
 encrypt_payload_aes_gcm = None
 if ENCRYPT_AGENT_PAYLOAD:
     from security import encrypt_payload_aes_gcm

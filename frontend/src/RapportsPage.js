@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { BarChart2, Shield, AlertTriangle, Activity, Download, Calendar, TrendingUp } from 'lucide-react';
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts';
 import { apiFetch } from './api';
+import html2pdf from 'html2pdf.js';
 
 export default function RapportsPage() {
+  const reportRef = useRef(null);
   const [threats, setThreats] = useState([]);
   const [stats, setStats] = useState(null);
 
@@ -25,6 +27,19 @@ export default function RapportsPage() {
     threats: threats.filter(t => new Date(t.detected_at).getHours() === i).length
   }));
 
+  const exportPdf = () => {
+    const element = reportRef.current;
+    if (!element) return;
+    const opt = {
+      margin: 10,
+      filename: 'Rapport_NetworkGuard_AI.pdf',
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#0a0a0f' },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+    };
+    html2pdf().set(opt).from(element).save();
+  };
+
   return (
     <div style={s.page}>
       <div style={s.header}>
@@ -32,11 +47,12 @@ export default function RapportsPage() {
           <div style={s.title}>Rapports et Analyses</div>
           <div style={s.sub}>Vue d ensemble de la securite du reseau</div>
         </div>
-        <button style={s.btn}>
+        <button style={s.btn} onClick={exportPdf}>
           <Download size={14} /> Exporter PDF
         </button>
       </div>
 
+      <div ref={reportRef} style={{ background: '#0a0a0f', padding: '10px' }}>
       {/* KPIs */}
       <div style={s.kpiRow}>
         {[
@@ -115,6 +131,7 @@ export default function RapportsPage() {
             </div>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RefreshCw, Monitor } from 'lucide-react';
+import { RefreshCw, Monitor, X } from 'lucide-react';
 import { apiFetch } from './api';
 import { useLanguage } from './i18n';
 
@@ -7,6 +7,9 @@ export default function AppareilsPage() {
   const { t } = useLanguage();
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [actionModal, setActionModal] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionMsg, setActionMsg] = useState(null);
 
   const fetchDevices = async () => {
     setLoading(true);
@@ -21,6 +24,26 @@ export default function AppareilsPage() {
   };
 
   useEffect(() => { fetchDevices(); }, []);
+
+  const handleAction = async (device, actionType) => {
+    setActionLoading(true);
+    try {
+      const res = await apiFetch('/api/devices/' + device.id + '/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: actionType })
+      });
+      if (!res.ok) throw new Error('Action failed');
+      setActionModal(null);
+      fetchDevices();
+      setActionMsg({ type: 'success', text: `Action "${actionType}" appliquée sur ${device.name}` });
+      setTimeout(() => setActionMsg(null), 3500);
+    } catch (e) {
+      setActionMsg({ type: 'error', text: `Erreur: ${e.message}` });
+      setTimeout(() => setActionMsg(null), 3500);
+    }
+    setActionLoading(false);
+  };
 
   const getColor = (status) => {
     if (status === 'danger') return '#ef4444';
@@ -78,12 +101,57 @@ export default function AppareilsPage() {
               <div style={s.detailRow}><span style={{ color: '#aaa', fontSize: 11 }}>{dev.os}</span></div>
               <div style={s.detailRow}><span style={{ color: '#aaa', fontSize: 11 }}>{t('devices.connected')}</span></div>
             </div>
-            <div style={{ ...s.actionBtn, background: getColor(dev.status) + '10', borderColor: getColor(dev.status) + '30', color: getColor(dev.status) }}>
+            <button onClick={() => setActionModal(dev)} style={{ ...s.actionBtn, background: getColor(dev.status) + '10', borderColor: getColor(dev.status) + '30', color: getColor(dev.status), cursor: 'pointer' }}>
               {getAction(dev.status)}
-            </div>
+            </button>
           </div>
         ))}
       </div>
+
+      {/* Action Modal */}
+      {actionModal && (
+        <div style={s.overlay} onClick={() => setActionModal(null)}>
+          <div style={s.modal} onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setActionModal(null)} style={s.modalClose}>
+              <X size={18} />
+            </button>
+            <div style={s.modalTitle}>Action sur l'appareil</div>
+            <div style={s.modalDevName}>{actionModal.name}</div>
+            <div style={s.modalDevIp}>{actionModal.ip}</div>
+            <div style={s.modalActions}>
+              <button
+                style={{ ...s.modalBtn, background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444' }}
+                onClick={() => handleAction(actionModal, 'block')}
+                disabled={actionLoading}
+              >
+                🚫 Bloquer IP
+              </button>
+              <button
+                style={{ ...s.modalBtn, background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.3)', color: '#f59e0b' }}
+                onClick={() => handleAction(actionModal, 'isolate')}
+                disabled={actionLoading}
+              >
+                🔒 Isoler l'appareil
+              </button>
+              <button
+                style={{ ...s.modalBtn, background: 'rgba(0,255,136,0.15)', border: '1px solid rgba(0,255,136,0.3)', color: '#00ff88' }}
+                onClick={() => handleAction(actionModal, 'ignore')}
+                disabled={actionLoading}
+              >
+                ✅ Ignorer
+              </button>
+            </div>
+            {actionLoading && <div style={s.loadingText}>Traitement en cours...</div>}
+          </div>
+        </div>
+      )}
+
+      {/* Toast Message */}
+      {actionMsg && (
+        <div style={{ ...s.toast, borderColor: actionMsg.type === 'success' ? '#00ff8840' : '#ef444440', color: actionMsg.type === 'success' ? '#00ff88' : '#ef4444' }}>
+          {actionMsg.text}
+        </div>
+      )}
     </div>
   );
 }
@@ -107,5 +175,15 @@ const s = {
   devIp: { color: '#00ccff', fontFamily: 'monospace', fontSize: 13, marginBottom: 12 },
   details: { marginBottom: 12 },
   detailRow: { marginBottom: 4 },
-  actionBtn: { border: '1px solid', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontWeight: 600, textAlign: 'center' },
+  actionBtn: { border: '1px solid', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontWeight: 600, textAlign: 'center', width: '100%', background: 'none', fontFamily: 'inherit' },
+  overlay: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
+  modal: { background: '#0d1117', border: '1px solid #21262d', borderRadius: 16, padding: 28, width: 380, maxWidth: '90vw', position: 'relative' },
+  modalClose: { position: 'absolute', top: 12, right: 12, background: 'rgba(255,255,255,0.05)', border: '1px solid #333', borderRadius: 8, color: '#aaa', cursor: 'pointer', padding: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  modalTitle: { color: '#f0f0ff', fontSize: 18, fontWeight: 700, marginBottom: 8 },
+  modalDevName: { color: '#ccc', fontSize: 14, fontWeight: 600, marginBottom: 2 },
+  modalDevIp: { color: '#00ccff', fontFamily: 'monospace', fontSize: 13, marginBottom: 20 },
+  modalActions: { display: 'flex', flexDirection: 'column', gap: 10 },
+  modalBtn: { padding: '12px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer', textAlign: 'center', fontFamily: 'inherit', transition: 'opacity 0.2s' },
+  loadingText: { color: '#aaa', fontSize: 12, textAlign: 'center', marginTop: 12 },
+  toast: { position: 'fixed', bottom: 24, right: 24, background: '#0d1117', border: '1px solid', borderRadius: 12, padding: '12px 20px', fontSize: 13, fontWeight: 600, zIndex: 1100, animation: 'fadeIn 0.3s ease' },
 };

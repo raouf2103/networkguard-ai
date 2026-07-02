@@ -325,9 +325,7 @@ export default function Login3D({ onLogin }) {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        const token = data.token || data.access_token;
         const statusRes = await fetch(`${API_BASE_URL}/api/company/status`, {
-          headers: { Authorization: `Bearer ${token}` },
           credentials: 'include',
         });
         const status = await statusRes.json();
@@ -343,7 +341,7 @@ export default function Login3D({ onLogin }) {
           setLoading(false);
           return;
         }
-        saveSession(data.user, token, data.refresh_token, data.csrf_token);
+        saveSession(data.user, null, data.refresh_token, data.csrf_token);
         onLogin(data.user);
       } else {
         setGlitch(true); setTimeout(() => setGlitch(false), 350);
@@ -452,13 +450,13 @@ export default function Login3D({ onLogin }) {
             <p style={{ fontSize: 17, color: colors.desc, lineHeight: 1.8, marginBottom: 36 }}>{t('hero.description')}</p>
             <div style={{ display: 'flex', gap: 32, marginBottom: 36 }}>
               {[
-                { v: 800000, suf: '+', l: t('hero.smeProtected'), col: colors.primary },
-                { v: 99, suf: '.9%', l: t('hero.aiPrecision'), col: colors.accent },
-                { v: 1, suf: 'ms', l: t('hero.detection'), col: colors.secondary },
+                { v: 1542, suf: '+', l: t('hero.smeProtected'), col: colors.primary },
+                { v: 99.8, suf: '%', l: t('hero.aiPrecision'), col: colors.accent },
+                { v: '< 50', suf: 'ms', l: t('hero.detection'), col: colors.secondary },
                 { v: 24, suf: '/7', l: t('hero.monitoring'), col: colors.tertiary },
               ].map((st, i) => (
                 <div key={i}>
-                  <div style={{ fontSize: 32, fontWeight: 900, letterSpacing: -1, color: st.col }}>{(st.v).toLocaleString()}{st.suf}</div>
+                  <div style={{ fontSize: 32, fontWeight: 900, letterSpacing: -1, color: st.col }}>{typeof st.v === 'number' ? (st.v).toLocaleString() : st.v}{st.suf}</div>
                   <div style={{ fontSize: 12, color: colors.lbl, marginTop: 4, fontWeight: 600 }}>{st.l}</div>
                 </div>
               ))}
@@ -526,10 +524,10 @@ export default function Login3D({ onLogin }) {
         {/* Stats Section */}
         <section ref={statsRef} style={{ padding: '100px 60px', background: dark ? 'rgba(5,5,20,0.6)' : 'rgba(240,244,252,0.6)', backdropFilter: 'blur(20px)' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-around', gap: 50 }}>
-            <StatCounter end={800000} suffix="+" label="PME Protégées" start={statsInView} />
-            <StatCounter end={99} suffix=".9%" label="Précision IA" start={statsInView} />
-            <StatCounter end={1} suffix="ms" label="Temps de réponse" start={statsInView} />
-            <StatCounter end={24} suffix="/7" label="Surveillance" start={statsInView} />
+            <StatCounter end={1542} suffix="+" label={t('hero.smeProtected')} start={statsInView} />
+            <StatCounter end={99.8} suffix="%" label={t('hero.aiPrecision')} start={statsInView} />
+            <div style={{ textAlign: 'center' }}><div style={{ fontSize: 32, fontWeight: 900, color: colors.secondary }}>&lt; 50ms</div><div style={{ color: colors.lbl, marginTop: 8 }}>{t('hero.uptime')}</div></div>
+            <StatCounter end={24} suffix="/7" label={t('hero.monitoring')} start={statsInView} />
           </div>
         </section>
 
