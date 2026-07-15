@@ -98,8 +98,23 @@ export default function AppareilsPage() {
             <div style={s.devName}>{dev.name}</div>
             <div style={s.devIp}>{dev.ip}</div>
             <div style={s.details}>
-              <div style={s.detailRow}><span style={{ color: '#aaa', fontSize: 11 }}>{dev.os}</span></div>
-              <div style={s.detailRow}><span style={{ color: '#aaa', fontSize: 11 }}>{t('devices.connected')}</span></div>
+              {dev.hostname && dev.hostname !== 'Unknown' && (
+                <div style={s.detailRow}><span style={{ color: '#00ff88', fontSize: 12, fontWeight: 600 }}>Hostname: {dev.hostname}</span></div>
+              )}
+              <div style={s.detailRow}><span style={{ color: '#66b3ff', fontSize: 12 }}>IP Address: {dev.ip}</span></div>
+              <div style={s.detailRow}><span style={{ color: '#aaa', fontSize: 11 }}>MAC Address: {dev.mac_address}</span></div>
+              {dev.vendor && dev.vendor !== 'Unknown' && (
+                <div style={s.detailRow}><span style={{ color: '#ff9966', fontSize: 12 }}>Vendor: {dev.vendor}</span></div>
+              )}
+              {dev.device_type && dev.device_type !== 'Unknown' && (
+                <div style={s.detailRow}><span style={{ color: '#cc66ff', fontSize: 12, fontWeight: 600 }}>Device Type: {dev.device_type}</span></div>
+              )}
+              {dev.os && dev.os !== 'Unknown' && (
+                <div style={s.detailRow}><span style={{ color: '#aaa', fontSize: 11 }}>Operating System: {dev.os}</span></div>
+              )}
+              {dev.open_ports && dev.open_ports.length > 0 && (
+                <div style={s.detailRow}><span style={{ color: '#ffcc00', fontSize: 11 }}>Open Ports: {dev.open_ports.join(', ')}</span></div>
+              )}
             </div>
             <button onClick={() => setActionModal(dev)} style={{ ...s.actionBtn, background: getColor(dev.status) + '10', borderColor: getColor(dev.status) + '30', color: getColor(dev.status), cursor: 'pointer' }}>
               {getAction(dev.status)}

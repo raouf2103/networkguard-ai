@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 export const API_BASE_URL = '';
+=======
+export const API_BASE_URL = process.env.REACT_APP_API_URL || '';
+>>>>>>> b49fb41 (Update backend and frontend)
 
 export function getAuthToken() {
   return null; // Token is now securely stored in an HttpOnly cookie

@@ -112,6 +112,11 @@ class NetworkDevice(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String)
     ip = Column(String)
+    mac_address = Column(String, nullable=True)
+    vendor = Column(String, nullable=True)
+    hostname = Column(String, nullable=True)
+    device_type = Column(String, nullable=True)
+    open_ports = Column(Text, nullable=True)  # Store as JSON string
     status = Column(String)
     os = Column(String)
     last_seen = Column(DateTime, default=datetime.now)
@@ -195,6 +200,7 @@ def migrate_schema():
     inspector = inspect(engine)
     user_columns = {col["name"] for col in inspector.get_columns("users")} if "users" in inspector.get_table_names() else set()
     threat_columns = {col["name"] for col in inspector.get_columns("threats")} if "threats" in inspector.get_table_names() else set()
+    device_columns = {col["name"] for col in inspector.get_columns("devices")} if "devices" in inspector.get_table_names() else set()
     
     fixed_migrations = []
     if "users" in inspector.get_table_names() and "login_attempts" not in user_columns:
@@ -204,6 +210,16 @@ def migrate_schema():
         fixed_migrations.append(f"ALTER TABLE users ADD COLUMN locked_until {date_type}")
     if "threats" in inspector.get_table_names() and "dst_ip" not in threat_columns:
         fixed_migrations.append("ALTER TABLE threats ADD COLUMN dst_ip TEXT")
+    if "devices" in inspector.get_table_names() and "mac_address" not in device_columns:
+        fixed_migrations.append("ALTER TABLE devices ADD COLUMN mac_address TEXT")
+    if "devices" in inspector.get_table_names() and "vendor" not in device_columns:
+        fixed_migrations.append("ALTER TABLE devices ADD COLUMN vendor TEXT")
+    if "devices" in inspector.get_table_names() and "hostname" not in device_columns:
+        fixed_migrations.append("ALTER TABLE devices ADD COLUMN hostname TEXT")
+    if "devices" in inspector.get_table_names() and "device_type" not in device_columns:
+        fixed_migrations.append("ALTER TABLE devices ADD COLUMN device_type TEXT")
+    if "devices" in inspector.get_table_names() and "open_ports" not in device_columns:
+        fixed_migrations.append("ALTER TABLE devices ADD COLUMN open_ports TEXT")
 
     if fixed_migrations:
         with engine.begin() as conn:

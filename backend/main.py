@@ -29,6 +29,7 @@ import os
 import random
 import secrets
 import asyncio
+import json
 from dotenv import load_dotenv
 from pydantic import BaseModel
 import redis
@@ -141,7 +142,7 @@ async def encrypted_agent_payload_middleware(request: Request, call_next):
 
 @app.middleware("http")
 async def csrf_middleware(request: Request, call_next):
-    exempt_paths = {"/api/auth/login", "/api/auth/refresh", "/api/agent/data", "/api/agent/report", "/api/agent/enroll"}
+    exempt_paths = {"/api/auth/login", "/api/auth/refresh", "/api/agent/data", "/api/agent/report", "/api/agent/enroll", "/api/devices/discovery"}
     if request.method.upper() in unsafe_methods and request.url.path.startswith("/api/") and request.url.path not in exempt_paths:
         cookie_token = request.cookies.get(csrf_cookie_name)
         header_token = request.headers.get("x-csrf-token")
@@ -465,11 +466,142 @@ def list_registered_agents(db: Session = Depends(get_db), current_user: dict = D
                 "company_id": a.company_id,
                 "registered_at": str(a.registered_at),
                 "last_seen_at": str(a.last_seen_at),
-            }
-            for t in agents
+            } for a in agents
         ]
     }
 
+@app.get("/api/devices")
+def list_devices(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    query = scoped_devices(db, current_user)
+    devices = query.order_by(NetworkDevice.last_seen.desc()).all()
+    return {
+        "devices": [
+            {
+                "id": d.id,
+                "name": d.name,
+                "ip": d.ip,
+                "mac_address": d.mac_address,
+                "vendor": d.vendor,
+                "hostname": d.hostname,
+                "device_type": d.device_type,
+                "open_ports": json.loads(d.open_ports) if d.open_ports else [],
+                "status": d.status,
+                "os": d.os,
+                "last_seen": str(d.last_seen),
+                "risk_score": d.risk_score,
+                "company_id": d.company_id
+            } for d in devices
+        ]
+    }
+
+@app.get("/api/threats/history")
+def list_threats_history(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    query = scoped_threats(db, current_user)
+    threats = query.order_by(ThreatLog.detected_at.desc()).limit(100).all()
+    return {
+        "threats": [
+            {
+                "id": t.id,
+                "ip": t.ip,
+                "dst_ip": t.dst_ip,
+                "threat_level": t.threat_level,
+                "threat_type": t.threat_type,
+                "anomaly_score": t.anomaly_score,
+                "port": t.port,
+                "packets": t.packets,
+                "connections": t.connections,
+                "detected_at": str(t.detected_at)
+            } for t in threats
+        ]
+    }
+
+@app.get("/api/stats")
+def get_stats(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    devices_query = scoped_devices(db, current_user)
+    threats_query = scoped_threats(db, current_user)
+    
+    total_devices = devices_query.count()
+    total_threats = threats_query.count()
+    active_alerts = threats_query.filter(ThreatLog.threat_level.in_(["critical", "warning"])).count()
+    security_score = max(0, 100 - (active_alerts * 5) - (total_threats * 2))
+    
+    return {
+        "threats_blocked": total_threats,
+        "devices_monitored": total_devices,
+        "active_alerts": active_alerts,
+        "security_score": min(100, security_score)
+    }
+
+@app.get("/api/traffic")
+def get_traffic(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    # Generate dummy traffic data for the chart (replace with real data later)
+    from datetime import timedelta
+    now = datetime.now()
+    traffic = []
+    for i in range(10):
+        time = (now - timedelta(minutes=9 - i)).strftime("%H:%M")
+        normal = random.randint(50, 200)
+        threats = random.randint(0, 5)
+        traffic.append({"time": time, "normal": normal, "threats": threats})
+    return {"traffic": traffic}
+
+@app.get("/api/alerts")
+def get_alerts(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    query = scoped_threats(db, current_user)
+    threats = query.order_by(ThreatLog.detected_at.desc()).limit(5).all()
+    
+    alerts = []
+    for t in threats:
+        icon = "🚨" if t.threat_level == "critical" else "⚠️" if t.threat_level == "warning" else "ℹ️"
+        alerts.append({
+            "id": t.id,
+            "icon": icon,
+            "message": f"{t.threat_type} from {t.ip}",
+            "time": t.detected_at.strftime("%H:%M:%S") if t.detected_at else ""
+        })
+    return {"alerts": alerts}
+
+
+@app.post("/api/devices/discovery")
+def receive_discovered_devices(data: dict, x_agent_key: str = Header(None), db: Session = Depends(get_db)):
+    verify_agent_key(x_agent_key, db)
+    company_id = data.get("company_id")
+    if not company_id:
+        raise HTTPException(status_code=400, detail="company_id required")
+    devices = data.get("discovered_devices", [])
+    
+    for device_data in devices:
+        existing = db.query(NetworkDevice).filter(
+            NetworkDevice.company_id == company_id,
+            NetworkDevice.ip == device_data.get("ip")
+        ).first()
+        
+        if existing:
+            existing.mac_address = device_data.get("mac_address", existing.mac_address)
+            existing.vendor = device_data.get("vendor", existing.vendor)
+            existing.os = device_data.get("os", existing.os)
+            existing.hostname = device_data.get("hostname", existing.hostname)
+            existing.device_type = device_data.get("device_type", existing.device_type)
+            existing.open_ports = json.dumps(device_data.get("open_ports", []))
+            existing.name = device_data.get("name", existing.name)
+            existing.last_seen = datetime.now()
+        else:
+            new_device = NetworkDevice(
+                ip=device_data.get("ip"),
+                mac_address=device_data.get("mac_address"),
+                vendor=device_data.get("vendor"),
+                os=device_data.get("os"),
+                hostname=device_data.get("hostname"),
+                device_type=device_data.get("device_type"),
+                open_ports=json.dumps(device_data.get("open_ports", [])),
+                name=device_data.get("name"),
+                company_id=company_id,
+                status="safe",
+                risk_score=0.0
+            )
+            db.add(new_device)
+    db.commit()
+    return {"success": True, "message": f"Processed {len(devices)} devices"}
 
 def process_agent_data(data: dict, db: Session, x_agent_key: str | None = None):
     company_id = resolve_agent_company_id(data, db, x_agent_key)
