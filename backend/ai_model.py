@@ -76,9 +76,9 @@ class NetworkGuardAI:
         dst_port  = int(flow.get("Dst Port", 80))
         tot_fwd   = float(flow.get("Tot Fwd Pkts", 0))
 
-        if packets_s > 10000:
+        if packets_s > 1000:
             return "DDoS Attack"
-        if packets_s > 5000:
+        if packets_s > 500:
             return "DoS Attack"
         if syn_flags > 50:
             return "Port Scan"
@@ -125,16 +125,16 @@ class NetworkGuardAI:
         tot_fwd   = float(flow.get("Tot Fwd Pkts", 0))
         bytes_s   = float(flow.get("Flow Byts/s", 0))
 
-        # قواعد هيوريستيكية لتحديد مستوى التهديد
-        if packets_s > 50000 or bytes_s > 100_000_000:  # 100 MB/s or 50k PPS is very high
+        # 100 PPS or 1MB/s is enough for testing!
+        if packets_s > 1000 or bytes_s > 1000000:  # 1MB/s or 1000 PPS
             threat_level, score = "critical", 0.93
-        elif packets_s > 20000 or syn_flags > 500 or rst_flags > 200:
+        elif packets_s > 500 or syn_flags > 100 or rst_flags > 200:
             threat_level, score = "critical", 0.88
-        elif packets_s > 5000 or syn_flags > 100 or dst_port in [4444, 1337, 31337, 8888]:
+        elif packets_s > 100 or syn_flags > 50 or dst_port in [4444, 1337, 31337, 8888]:
             threat_level, score = "warning", 0.72
         elif dst_port in [22, 3389] and tot_fwd > 100:  # Only flag if >100 packets to SSH/RDP
             threat_level, score = "warning", 0.66
-        elif packets_s > 1000 or syn_flags > 50:
+        elif packets_s > 100 or syn_flags > 50:
             threat_level, score = "info", 0.46
         else:
             threat_level, score = "safe", 0.08
