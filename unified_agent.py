@@ -11,6 +11,7 @@ from datetime import datetime
 from collections import defaultdict
 import threading
 import requests
+import configparser
 from dotenv import load_dotenv
 import psutil
 
@@ -19,22 +20,36 @@ if sys.platform == "win32":
     import io
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
-# Load environment variables
-load_dotenv(dotenv_path=Path(__file__).parent / "backend" / ".env.docker")
+# Load config from file
+config = configparser.ConfigParser()
+config.read(Path(__file__).parent / "agent_config.ini")
 
-# Add backend directory to path
-sys.path.insert(0, str(Path(__file__).parent / "backend"))
+# Configuration from file (or defaults)
+BACKEND_URL = config.get("DEFAULT", "BACKEND_URL", fallback="http://127.0.0.1:8000")
+AGENT_KEY = config.get("DEFAULT", "AGENT_KEY", fallback="_X3NEA1_IoLHaoh2bwNWOGnExOy1OzTLE_Ie1g9BaS8")
+COMPANY_ID = config.getint("DEFAULT", "COMPANY_ID", fallback=1)
+DISCOVERY_INTERVAL = config.getint("DEFAULT", "DISCOVERY_INTERVAL", fallback=15)
+SCAN_INTERVAL = config.getint("DEFAULT", "SCAN_INTERVAL", fallback=5)
 
-# Import necessary modules
-import scapy.all as scapy
-from scapy.all import ARP, Ether, srp, IP, ICMP, sr1, TCP
-
-# Configuration
-BACKEND_URL = os.getenv("NETWORKGUARD_API_URL", "http://127.0.0.1:8000")
-AGENT_KEY = os.getenv("NETWORKGUARD_AGENT_API_KEY", "_X3NEA1_IoLHaoh2bwNWOGnExOy1OzTLE_Ie1g9BaS8")
-COMPANY_ID = int(os.getenv("NETWORKGUARD_COMPANY_ID", "2"))
-DISCOVERY_INTERVAL = 15  # Seconds between device discovery scans
-SCAN_INTERVAL = int(os.getenv("NETWORKGUARD_SCAN_INTERVAL", "5"))  # Seconds between traffic scans
+# Try to import scapy
+HAVE_SCAPY = False
+try:
+    import scapy.all as scapy
+    from scapy.all import ARP, Ether, srp, IP, ICMP, sr1, TCP
+    HAVE_SCAPY = True
+except ImportError:
+    print("⚠️ Scapy not found! Installing...")
+    try:
+        import pip
+        pip.main(["install", "scapy"])
+        import scapy.all as scapy
+        from scapy.all import ARP, Ether, srp, IP, ICMP, sr1, TCP
+        HAVE_SCAPY = True
+        print("✅ Scapy installed!")
+    except Exception as e:
+        print(f"❌ Failed to install scapy: {e}")
+        print("Please install manually with: pip install scapy")
+        sys.exit(1)
 
 # MASSIVE MAC Vendor Database with Device Types!
 MAC_VENDOR_DB = {
@@ -387,7 +402,6 @@ def get_network_stats():
             flow_byts_s = sum(fwd_pkt_lens) / duration_s
             flow_pkts_s = tot_fwd_pkts / duration_s
             
-            # Print high PPS flows so we can see
             if flow_pkts_s > 100:
                 print(f"   🔥 HIGH PPS FLOW: {src}:{sport} → {dst}:{dport} | PPS: {flow_pkts_s:.1f}")
             
@@ -504,19 +518,17 @@ def main():
     print("🚀 NetworkGuard AI - UNIFIED AGENT")
     print("=" * 100)
     print("  - Running Device Discovery AND Network Monitoring in one!")
-    print("  - Ready to be packaged as an EXE!")
+    print(f"  - Backend URL: {BACKEND_URL}")
+    print(f"  - Company ID: {COMPANY_ID}")
     print("=" * 100)
     
-    # Start discovery thread
     discovery_thread = threading.Thread(target=run_discovery_loop, daemon=True)
     discovery_thread.start()
     
-    # Start monitoring thread
     monitoring_thread = threading.Thread(target=run_monitoring_loop, daemon=True)
     monitoring_thread.start()
     
     try:
-        # Keep main thread alive
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
