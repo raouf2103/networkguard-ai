@@ -84,8 +84,8 @@ export default function AppareilsPage() {
       </div>
 
       <div style={s.grid}>
-        {devices.map((dev, i) => (
-          <div key={i} style={{ ...s.card, borderColor: getColor(dev.status) + '30' }}>
+        {devices.map((dev) => (
+          <div key={dev.id} style={{ ...s.card, borderColor: getColor(dev.status) + '30' }}>
             <div style={s.cardHead}>
               <div style={{ ...s.iconBox, background: getColor(dev.status) + '15' }}>
                 <Monitor size={20} color={getColor(dev.status)} />

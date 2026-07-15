@@ -335,7 +335,7 @@ def main():
                 # Get all the detailed info!
                 vendor, os_family, os_name, hostname, device_type, open_ports, is_online = get_device_info(ip, dev["mac_address"])
                 
-                if not is_online or not vendor:  # Skip offline or invalid devices
+                if not vendor:  # Only skip invalid vendors, not offline devices
                     continue
                 
                 final_devices.append({

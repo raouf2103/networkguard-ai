@@ -289,6 +289,46 @@ def require_superadmin(current_user: dict, request: Request):
 @app.on_event("startup")
 def startup():
     init_db()
+    # Clean up devices without MAC addresses, broadcast addresses, virtual devices, duplicates, etc.
+    db = SessionLocal()
+    try:
+        # Get all devices
+        all_devices = db.query(NetworkDevice).all()
+        seen_macs = set()
+        devices_to_delete = []
+        
+        for d in all_devices:
+            mac = d.mac_address.upper() if d.mac_address else None
+            
+            # Filter conditions
+            should_delete = False
+            if not mac or mac == "FF:FF:FF:FF:FF:FF":
+                should_delete = True
+            elif mac in seen_macs:
+                should_delete = True  # Duplicate MAC
+            elif d.ip and (d.ip.endswith(".255") or d.ip.endswith(".0")):
+                should_delete = True
+            elif d.ip and (d.ip.startswith("172.16.") or d.ip.startswith("172.17.") or d.ip.startswith("172.18.") or d.ip.startswith("172.19.") or d.ip.startswith("172.20.") or d.ip.startswith("172.21.") or d.ip.startswith("172.22.") or d.ip.startswith("172.23.") or d.ip.startswith("172.24.") or d.ip.startswith("172.25.") or d.ip.startswith("172.26.") or d.ip.startswith("172.27.") or d.ip.startswith("172.28.") or d.ip.startswith("172.29.") or d.ip.startswith("172.30.") or d.ip.startswith("172.31.") or d.ip.startswith("192.168.56.")):
+                should_delete = True
+            elif mac and any(mac.startswith(prefix) for prefix in ["00:15:5D", "00:50:56", "08:00:27", "00:0C:29", "00:1C:42"]):
+                should_delete = True
+            elif d.name and d.name.startswith("Device "):
+                should_delete = True
+            
+            if should_delete:
+                devices_to_delete.append(d)
+            elif mac:
+                seen_macs.add(mac)
+        
+        for d in devices_to_delete:
+            db.delete(d)
+        db.commit()
+        print(f"✅ Cleaned up {len(devices_to_delete)} invalid/broadcast/virtual/duplicate devices")
+    except Exception as e:
+        print(f"⚠️ Error cleaning up devices: {e}")
+        db.rollback()
+    finally:
+        db.close()
     print("NetworkGuard AI Backend started!")
 
 @app.get("/")
@@ -570,25 +610,68 @@ def receive_discovered_devices(data: dict, x_agent_key: str = Header(None), db: 
         raise HTTPException(status_code=400, detail="company_id required")
     devices = data.get("discovered_devices", [])
     
+    # Get existing devices for the company
+    existing_devices = db.query(NetworkDevice).filter(NetworkDevice.company_id == company_id).all()
+    existing_by_mac = {d.mac_address: d for d in existing_devices if d.mac_address}
+    existing_by_ip = {d.ip: d for d in existing_devices if not d.mac_address}
+    
+    # Process incoming devices
+    seen_device_ids = set()
     for device_data in devices:
-        existing = db.query(NetworkDevice).filter(
-            NetworkDevice.company_id == company_id,
-            NetworkDevice.ip == device_data.get("ip")
-        ).first()
+        mac = device_data.get("mac_address")
+        ip = device_data.get("ip")
         
-        if existing:
-            existing.mac_address = device_data.get("mac_address", existing.mac_address)
-            existing.vendor = device_data.get("vendor", existing.vendor)
-            existing.os = device_data.get("os", existing.os)
-            existing.hostname = device_data.get("hostname", existing.hostname)
-            existing.device_type = device_data.get("device_type", existing.device_type)
-            existing.open_ports = json.dumps(device_data.get("open_ports", []))
-            existing.name = device_data.get("name", existing.name)
-            existing.last_seen = datetime.now()
+        # Normalize MAC address to uppercase
+        if mac:
+            mac = mac.upper()
+        
+        # Filter out broadcast addresses, invalid MACs, and virtual interfaces
+        if (not ip) or (ip.endswith(".255")) or (ip.endswith(".0")):
+            continue
+        if (not mac) or (mac == "FF:FF:FF:FF:FF:FF"):
+            continue
+        # Filter out known virtual MAC prefixes
+        virtual_mac_prefixes = ["00:15:5D", "00:50:56", "08:00:27", "00:0C:29", "00:1C:42"]
+        if any(mac.startswith(prefix) for prefix in virtual_mac_prefixes):
+            continue
+        # Filter out virtual subnets
+        if ip.startswith("172.16.") or ip.startswith("172.17.") or ip.startswith("172.18.") or ip.startswith("172.19.") or ip.startswith("172.20.") or ip.startswith("172.21.") or ip.startswith("172.22.") or ip.startswith("172.23.") or ip.startswith("172.24.") or ip.startswith("172.25.") or ip.startswith("172.26.") or ip.startswith("172.27.") or ip.startswith("172.28.") or ip.startswith("172.29.") or ip.startswith("172.30.") or ip.startswith("172.31.") or ip.startswith("192.168.56."):
+            continue
+        
+        # Find existing device (priority: MAC > IP, case-insensitive MAC)
+        device = None
+        if mac:
+            for existing_dev in existing_devices:
+                if existing_dev.mac_address and existing_dev.mac_address.upper() == mac:
+                    device = existing_dev
+                    break
+        if not device and ip:
+            device = existing_by_ip.get(ip)
+        
+        if device:
+            # Update existing device—only update if new value is not empty
+            if ip:
+                device.ip = ip
+            if mac:
+                device.mac_address = mac
+            if device_data.get("vendor"):
+                device.vendor = device_data.get("vendor")
+            if device_data.get("os"):
+                device.os = device_data.get("os")
+            if device_data.get("hostname"):
+                device.hostname = device_data.get("hostname")
+            if device_data.get("device_type"):
+                device.device_type = device_data.get("device_type")
+            if device_data.get("open_ports"):
+                device.open_ports = json.dumps(device_data.get("open_ports"))
+            if device_data.get("name"):
+                device.name = device_data.get("name")
+            device.last_seen = datetime.now()
         else:
+            # Create new device
             new_device = NetworkDevice(
-                ip=device_data.get("ip"),
-                mac_address=device_data.get("mac_address"),
+                ip=ip,
+                mac_address=mac,
                 vendor=device_data.get("vendor"),
                 os=device_data.get("os"),
                 hostname=device_data.get("hostname"),
@@ -600,6 +683,15 @@ def receive_discovered_devices(data: dict, x_agent_key: str = Header(None), db: 
                 risk_score=0.0
             )
             db.add(new_device)
+            db.flush()
+            db.refresh(new_device)
+            device = new_device
+        
+        seen_device_ids.add(device.id)
+    
+    # Do NOT delete devices that were not seen—just leave them!
+    # They'll stay in the list with their last_seen time
+    
     db.commit()
     return {"success": True, "message": f"Processed {len(devices)} devices"}
 
@@ -665,37 +757,24 @@ def process_agent_data(data: dict, db: Session, x_agent_key: str | None = None):
                     pass
         
         if is_private_ip:
-            # Update or create NetworkDevice
+            # Update EXISTING NetworkDevice only (status and risk_score), don't change last_seen
             device = db.query(NetworkDevice).filter(
                 NetworkDevice.company_id == company_id,
-                NetworkDevice.ip == src_ip
+                (NetworkDevice.ip == src_ip) | (NetworkDevice.mac_address != None)
             ).first()
             
-            if not device:
-                device = NetworkDevice(
-                    ip=src_ip,
-                    name=f"Device {src_ip}",
-                    status="safe",
-                    os="Unknown",
-                    risk_score=0.0,
-                    company_id=company_id
-                )
-                db.add(device)
-                db.flush()
-                db.refresh(device)
-            
-            # Update device
-            device.last_seen = datetime.now()
-            if analysis["threat_level"] == "critical":
-                device.status = "danger"
-                device.risk_score = max(device.risk_score, 0.8)
-            elif analysis["threat_level"] == "warning":
-                device.status = "caution"
-                device.risk_score = max(device.risk_score, 0.5)
-            else:
-                device.risk_score = max(device.risk_score * 0.9, 0)
-                if device.risk_score < 0.3:
-                    device.status = "safe"
+            if device:
+                # Only update status and risk_score, don't touch last_seen
+                if analysis["threat_level"] == "critical":
+                    device.status = "danger"
+                    device.risk_score = max(device.risk_score, 0.8)
+                elif analysis["threat_level"] == "warning":
+                    device.status = "caution"
+                    device.risk_score = max(device.risk_score, 0.5)
+                else:
+                    device.risk_score = max(device.risk_score * 0.9, 0)
+                    if device.risk_score < 0.3:
+                        device.status = "safe"
         
         if analysis["threat_level"] != "safe":
             alert_payload = {

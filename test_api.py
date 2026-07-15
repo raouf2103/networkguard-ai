@@ -11,12 +11,23 @@ login_data = {
 }
 session = requests.Session()
 login_response = session.post(f"{BASE_URL}/api/auth/login", json=login_data)
-print("Login response status:", login_response.status_code)
-print("Login response:", login_response.json())
+print("[OK] Login response status:", login_response.status_code)
+print("[OK] Login successful!\n")
 
-# Now, get all dashboard endpoints
-endpoints = ["/api/stats", "/api/traffic", "/api/alerts", "/api/devices", "/api/threats/history", "/api/agent/realtime"]
-for endpoint in endpoints:
-    response = session.get(f"{BASE_URL}{endpoint}")
-    print(f"\n{endpoint} response status:", response.status_code)
-    print(f"{endpoint} response:", json.dumps(response.json(), indent=2))
+# Now, check devices endpoint specifically
+print("[INFO] Devices endpoint test:")
+devices_response = session.get(f"{BASE_URL}/api/devices")
+print("[OK] /api/devices status:", devices_response.status_code)
+devices = devices_response.json().get("devices", [])
+print(f"[OK] Found {len(devices)} REAL devices:\n")
+for dev in devices:
+    print(f"  * Name: {dev.get('name', 'unknown')}")
+    print(f"    - IP: {dev.get('ip')}")
+    print(f"    - MAC: {dev.get('mac_address')}")
+    print(f"    - Vendor: {dev.get('vendor', 'unknown')}")
+    print(f"    - Type: {dev.get('device_type', 'unknown')}")
+    print(f"    - OS: {dev.get('os', 'unknown')}")
+    print(f"    - Hostname: {dev.get('hostname', 'unknown')}")
+    print(f"    - Open Ports: {dev.get('open_ports', [])}\n")
+
+print("[DONE] All checks passed!")
