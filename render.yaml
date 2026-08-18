@@ -1,0 +1,54 @@
+services:
+  # Backend API (FastAPI)
+  - type: web
+    name: networkguard-backend
+    env: python
+    buildCommand: "cd backend && pip install -r requirements.txt"
+    startCommand: "cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: NETWORKGUARD_ENV
+        value: production
+      - key: NETWORKGUARD_CORS_ORIGINS
+        value: "https://networkguard-frontend.onrender.com" # Replace with actual frontend URL
+      - key: DATABASE_URL
+        fromDatabase:
+          name: networkguard-db
+          property: connectionString
+      - key: NETWORKGUARD_REDIS_URL
+        fromService:
+          type: redis
+          name: networkguard-redis
+          property: connectionString
+      - key: NETWORKGUARD_AGENT_API_KEY
+        generateValue: true
+      - key: NETWORKGUARD_ENROLLMENT_TOKEN
+        generateValue: true
+      - key: SUPERADMIN_EMAIL
+        value: "admin@networkguard.ai" # Default superadmin email
+      - key: SUPERADMIN_PASSWORD
+        generateValue: true
+
+  # Frontend App (React)
+  - type: web
+    name: networkguard-frontend
+    env: static
+    buildCommand: "cd frontend && npm install && npm run build"
+    staticPublishPath: "frontend/build"
+    envVars:
+      - key: REACT_APP_API_URL
+        fromService:
+          type: web
+          name: networkguard-backend
+          envVarKey: RENDER_EXTERNAL_URL
+
+  # Redis for settings, rate-limiting, and websockets
+  - type: redis
+    name: networkguard-redis
+    ipAllowList: [] # Accessible only within Render network
+
+# PostgreSQL Database
+databases:
+  - name: networkguard-db
+    databaseName: networkguard
+    user: networkguard_user
+    plan: free # Can upgrade to standard if needed
