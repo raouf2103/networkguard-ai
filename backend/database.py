@@ -14,6 +14,8 @@ ENV = os.getenv("NETWORKGUARD_ENV", "development").lower()
 DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("NETWORKGUARD_DATABASE_URL", "sqlite:///./networkguard.db")
 if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
+elif DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg2://", 1)
 
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
