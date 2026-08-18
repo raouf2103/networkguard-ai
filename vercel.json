@@ -7,7 +7,5 @@
   "installCommand": "cd frontend && npm install --legacy-peer-deps",
   "env": {
     "ENABLE_EXPERIMENTAL_COREPACK": "1"
-  },
-  "functions": {},
-  "rewrites": []
+  }
 }
