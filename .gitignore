@@ -1,0 +1,53 @@
+
+# Environment variables (contains secrets!)
+.env
+.env.*
+!.env.example
+!.env.docker.example
+backend/.env
+backend/.env.docker
+backend/.env.*
+!backend/.env.example
+!backend/.env.docker.example
+
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+backend/venv/
+
+# Build outputs
+dist/
+build/
+frontend/build/
+frontend/dist/
+
+# IDE configs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Docker volumes (we don't commit these!)
+postgres_data/
+redis_data/
+
+# Logs
+*.log
+
+# Agent configs (contain secrets!)
+agent_config.ini
+agent_config.json
+backend/.agent.env
+
+# Local SQLite DB
+backend/networkguard.db
+*.db
+
+# Datasets and ML models (large files!)
+backend/dataset/
+backend/models/*.pkl
