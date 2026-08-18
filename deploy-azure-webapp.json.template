@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-08-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2022-03-01",
+      "name": "networkguard-api-[YOURSUFFIX]",
+      "location": "francecentral",
+      "kind": "linux,container",
+      "properties": {
+        "siteConfig": {
+          "linuxFxVersion": "COMPOSE|${{ BASE64_ENCODED_DOCKER_COMPOSE_YML }}",
+          "appCommandLine": "",
+          "alwaysOn": true,
+          "appSettings": [
+            { "name": "WEBSITES_ENABLE_APP_SERVICE_STORAGE", "value": "false" },
+            { "name": "DOCKER_REGISTRY_SERVER_URL", "value": "https://index.docker.io" },
+            { "name": "NETWORKGUARD_ENV", "value": "production" },
+            { "name": "NETWORKGUARD_SECRET_KEY", "value": "[Doppler-NETWORKGUARD_SECRET_KEY]" },
+            { "name": "NETWORKGUARD_DATABASE_URL", "value": "[Doppler-NETWORKGUARD_DATABASE_URL]" },
+            { "name": "NETWORKGUARD_REDIS_URL", "value": "[Doppler-NETWORKGUARD_REDIS_URL]" },
+            { "name": "NETWORKGUARD_CORS_ORIGINS", "value": "[Doppler-NETWORKGUARD_CORS_ORIGINS]" },
+            { "name": "NETWORKGUARD_COOKIE_SECURE", "value": "[Doppler-NETWORKGUARD_COOKIE_SECURE]" },
+            { "name": "NETWORKGUARD_AGENT_API_KEY", "value": "[Doppler-NETWORKGUARD_AGENT_API_KEY]" },
+            { "name": "NETWORKGUARD_AES_GCM_KEY", "value": "[Doppler-NETWORKGUARD_AES_GCM_KEY]" }
+          ]
+        },
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', 'networkguard-plan')]"
+      }
+    },
+    {
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2022-03-01",
+      "name": "networkguard-plan",
+      "location": "francecentral",
+      "sku": { "name": "B1", "tier": "Basic", "size": "B1", "family": "B", "capacity": 1 },
+      "kind": "linux",
+      "properties": { "reserved": true }
+    }
+  ]
+}

@@ -3,7 +3,65 @@
 
 ---
 
-## 📋 Prerequisites
+## 🌩️ PART A: CLOUD DEPLOYMENT (Production for Real Companies)
+*Uses your FREE GitHub Student Pack - $0 for 2+ years!*
+
+### ✅ Student Pack Tools You Will Use
+| Priority | Tool | What You Get | Why It Matters |
+|----------|------|--------------|----------------|
+| 🔥 | **Microsoft Azure** | $100 free credit (no credit card) | Host backend + Postgres + Redis for ~10 months |
+| 🔥 | **Heroku** | $13/mo free for 24 MONTHS | Long-term hosting after Azure credit runs out |
+| 🔥 | **Doppler** | Free Team plan forever student | Manage ALL your secrets (no .env chaos!) |
+| 🆓 | **Namecheap** | FREE `.me` domain + 1yr SSL | Your real URL like `networkguard-ai.me` |
+| 🛡️ | **AstraSecurity** | 6mo free web firewall | Protect your dashboard from hackers |
+| 👁️ | **SimpleAnalytics** | 1yr free 100k views/mo | GDPR-friendly usage analytics |
+| 📊 | **CodeScene + DeepScan + Codecov** | All free student | Auto code reviews, show code quality in PFE report |
+| 🎤 | **SlideCoach** | 40 AI presentation sessions | Practice + perfect your Master 2 defense |
+
+### 🎯 Step 0: TODAY - Activate These 3 Things (5 minutes total)
+1. **Activate Azure for Students:** Click Microsoft Azure card → Connect GitHub → get $100 credit → confirm at https://portal.azure.com
+2. **Claim your FREE domain:** Click Namecheap → Connect GitHub → register `[YOUR-NAME]-security.me` (whatever is FREE for 1 year)
+3. **Activate Doppler:** Go to Doppler website → Sign up with GitHub → connect your raouf2103/networkguard-ai repo
+
+### 🎯 Step 1: Create Azure Database (10 min setup)
+1. Go to Azure Portal → **"Azure Database for PostgreSQL flexible server"** → Create
+2. Settings (STAY IN FREE CREDIT BUDGET):
+   - Resource group: `networkguard-rg`
+   - Server name: `ng-db-YOURINITIALS` (e.g., `ng-db-rb`)
+   - Region: **France Central** (lowest latency from DZ)
+   - Workload: **Development**
+   - Compute: **Burstable B1ms** (1 vCore / 2GB / 32GB)
+   - Admin login: `ng_admin`
+   - Password: generate a strong one, paste into Doppler immediately
+3. Networking tab: ☑ Allow Azure services, ☑ Add your current client IP
+4. Deploy. When ready → copy full Connection String → paste into Doppler `NETWORKGUARD_DATABASE_URL`
+
+### 🎯 Step 2: Create Azure Redis (5 min)
+1. Azure Portal → **Azure Cache for Redis** → Create
+2. Settings: same resource group, region France Central, tier **Basic C0 (250MB)**
+3. Deploy → when ready → copy Primary connection string → paste into Doppler `NETWORKGUARD_REDIS_URL`
+
+### 🎯 Step 3: Deploy Backend API to Azure App Service (15 min)
+1. Azure Portal → **App Service** → Create → Web App
+2. Settings:
+   - Publish: **Docker Container**, OS: **Linux**, Plan: **B1 Basic**
+3. **Deployment Center → Source: GitHub** → authorize Azure → select `raouf2103/networkguard-ai` branch `main` → build provider: App Service Build Service (it will auto use your backend/Dockerfile)
+4. **Configuration → Application Settings** → import from Doppler (or paste the key-value pairs manually). Save!
+5. Restart the App Service → open URL + `/docs` → Swagger UI appears = SUCCESS!
+
+### 🎯 Step 4: Deploy Frontend
+- **Option A (Azure FREE):** Static Web App (create in portal, connect to GitHub repo /frontend folder)
+- **Option B (Vercel FREE forever):** Go to Vercel → New project → import repo → `cd frontend; npm run build` will work
+
+### 🎯 Step 5: Install Agent in Real Company
+1. Admin logs into the deployed dashboard → Agent page → create Activation Code
+2. On company's main server (Windows Server / Linux), run `NetworkGuardAgent.exe` (Admin)
+3. Paste backend URL + activation code → ✅ Agent enrolled
+4. Done! Threats now appear in dashboard in real-time.
+
+---
+
+## 📋 PART B: LOCAL DEVELOPMENT Prerequisites
 1. Docker Desktop is installed and running
 2. Python 3.11+ is installed
 3. PowerShell (or Terminal) is running **as Administrator**

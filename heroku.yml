@@ -1,0 +1,22 @@
+setup:
+  addons:
+    - plan: heroku-postgresql:mini
+      as: DATABASE
+    - plan: heroku-redis:mini
+      as: REDIS
+build:
+  docker:
+    backend: backend/Dockerfile
+    frontend: frontend/Dockerfile
+run:
+  backend: uvicorn main:app --host 0.0.0.0 --port $PORT --workers 2
+  frontend: nginx -g 'daemon off;'
+release:
+  image: backend
+  command:
+    - python -c "from database import init_db; init_db()"
+config:
+  NETWORKGUARD_ENV: production
+  NETWORKGUARD_DATABASE_URL: $DATABASE_URL
+  NETWORKGUARD_REDIS_URL: $REDIS_URL
+  NETWORKGUARD_COOKIE_SECURE: "true"
