@@ -12,7 +12,9 @@ services:
       - key: NETWORKGUARD_ENV
         value: production
       - key: NETWORKGUARD_SECRET_KEY
-        generateValue: true
+        value: "dbd5bb754abb78016c79c3d9df216b8823c3cbfb07f55a225fb86a907bca80cc"
+      - key: NETWORKGUARD_AES_GCM_KEY
+        value: "zmOycYweQfUrkRxVh/JgVLAO8vqOjp71mJRvfnDnDaY="
       - key: NETWORKGUARD_CORS_ORIGINS
         value: "https://networkguard-frontend.onrender.com" # Replace with actual frontend URL
       - key: DATABASE_URL
