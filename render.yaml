@@ -3,6 +3,7 @@ services:
   - type: web
     name: networkguard-backend
     env: python
+    plan: free
     buildCommand: "cd backend && pip install -r requirements.txt"
     startCommand: "cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT"
     envVars:
@@ -32,6 +33,7 @@ services:
   - type: web
     name: networkguard-frontend
     env: static
+    plan: free
     buildCommand: "cd frontend && npm install && npm run build"
     staticPublishPath: "frontend/build"
     envVars:
@@ -44,6 +46,7 @@ services:
   # Redis for settings, rate-limiting, and websockets
   - type: redis
     name: networkguard-redis
+    plan: free
     ipAllowList: [] # Accessible only within Render network
 
 # PostgreSQL Database
