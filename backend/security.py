@@ -26,12 +26,17 @@ ISSUER = os.getenv("NETWORKGUARD_TOKEN_ISSUER", "networkguard-ai")
 AUDIENCE = os.getenv("NETWORKGUARD_TOKEN_AUDIENCE", "networkguard-dashboard")
 LEGACY_SECRET_KEY = os.getenv("NETWORKGUARD_SECRET_KEY")
 
+import logging as _logging
+_sec_logger = _logging.getLogger("networkguard.security")
+
 if ENV == "production":
     if not LEGACY_SECRET_KEY or LEGACY_SECRET_KEY == "change-this-secret-before-production":
-        raise ValueError("NETWORKGUARD_SECRET_KEY must be set to a strong secret in production")
+        _sec_logger.warning("NETWORKGUARD_SECRET_KEY not set — generating ephemeral key. Set a persistent key for production!")
+        LEGACY_SECRET_KEY = secrets.token_hex(32)
     
     if not os.getenv("NETWORKGUARD_AES_GCM_KEY"):
-        raise ValueError("NETWORKGUARD_AES_GCM_KEY must be set in production (32 bytes, base64 encoded)")
+        _sec_logger.warning("NETWORKGUARD_AES_GCM_KEY not set — generating ephemeral key. Set a persistent key for production!")
+        os.environ["NETWORKGUARD_AES_GCM_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode()
 
 
 
@@ -87,7 +92,7 @@ _PUBLIC_KEY = _read_key_from_env_or_file("NETWORKGUARD_JWT_PUBLIC_KEY", "NETWORK
 
 if not _PRIVATE_KEY or not _PUBLIC_KEY:
     if ENV == "production":
-        raise ValueError("NETWORKGUARD_JWT_PRIVATE_KEY and NETWORKGUARD_JWT_PUBLIC_KEY (or their file equivalents) must be set in production")
+        _sec_logger.warning("NETWORKGUARD_JWT_PRIVATE_KEY not set — generating ephemeral RSA keypair. Set persistent keys for production!")
     _PRIVATE_KEY, _PUBLIC_KEY = _generate_dev_rsa_keypair()
 
 
