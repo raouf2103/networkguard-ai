@@ -324,7 +324,35 @@ def seed_data():
     
     db = SessionLocal()
     try:
-        if db.query(Company).count() == 0:
+        if ENV != "development":
+            # In production, only seed if there are NO companies at all (first boot)
+            if db.query(Company).count() > 0:
+                print("Seed data skipped (database already has data)")
+                db.close()
+                return
+            # Seed a superadmin company and user for production first boot
+            admin_email = os.getenv("SUPERADMIN_EMAIL", "admin@networkguard.dz")
+            admin_password = os.getenv("SUPERADMIN_PASSWORD", "admin123")
+            admin_company = Company(
+                name="NetworkGuard Admin",
+                email=admin_email,
+                plan="enterprise",
+                active=True,
+                subscription_end=datetime.now() + timedelta(days=3650)
+            )
+            db.add(admin_company)
+            db.flush()
+            admin_user = User(
+                name="SuperAdmin",
+                email=admin_email,
+                password=hash_password(admin_password),
+                role="superadmin",
+                company_id=admin_company.id
+            )
+            db.add(admin_user)
+            db.commit()
+            print(f"Production superadmin created: {admin_email}")
+            return
             companies = [
                 Company(
                     name="NetworkGuard Admin",
