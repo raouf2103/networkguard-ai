@@ -555,7 +555,7 @@ export default function SuperAdminDashboard() {
       <div style={s.container}>
         <div style={s.header}>
           <div>
-            <h1 style={s.title}><Shield size={28} color="#00e5ff" /> CYBER COMMAND CENTER</h1>
+            <h1 style={s.title}><img src="/logo.png" alt="Logo" style={{width:28, height:28, objectFit: 'contain'}} onerror="this.style.display='none'" /> CYBER COMMAND CENTER</h1>
             <p style={s.sub}>Global Network Security Oversight</p>
           </div>
           <button style={s.logoutBtn} onClick={handleLogout}><LogOut size={16} /> DISCONNECT</button>

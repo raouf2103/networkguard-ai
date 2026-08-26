@@ -42,7 +42,7 @@ function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount, t
   return (
     <div style={{ ...styles.sidebar, ...(isRtl ? { left: 'auto', right: 0, borderRight: 'none', borderLeft: '1px solid #21262d' } : {}) }}>
       <div style={styles.logo}>
-        <div style={styles.logoIcon}><Shield size={22} color="#00ff88" /></div>
+        <div style={styles.logoIcon}><img src="/logo.png" alt="NetworkGuard Logo" style={{width: '100%', height: '100%', objectFit: 'contain', borderRadius: 8}} onerror="this.style.display='none'" /></div>
         <div>
           <div style={styles.logoText}>NetworkGuard</div>
           <div style={styles.logoSub}>AI Security</div>
