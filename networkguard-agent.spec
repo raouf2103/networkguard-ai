@@ -2,11 +2,11 @@
 
 
 a = Analysis(
-    ['standalone_agent.py'],
+    ['unified_agent.py'],
     pathex=[],
     binaries=[],
     datas=[],
-    hiddenimports=['scapy', 'scapy.all', 'psutil'],
+    hiddenimports=[],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='networkguard-agent',
+    name='NetworkGuard-Agent',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
