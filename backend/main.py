@@ -119,10 +119,24 @@ app.add_middleware(
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
     response = await call_next(request)
-    response.headers["Content-Security-Policy"] = os.getenv(
-        "NETWORKGUARD_CSP",
-        "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
-    )
+
+    docs_paths = {"/docs", "/docs/", "/redoc", "/redoc/", "/openapi.json", "/openapi.json/"}
+    if request.url.path in docs_paths or request.url.path.startswith("/docs") or request.url.path.startswith("/redoc"):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "connect-src 'self' https://cdn.jsdelivr.net; "
+            "font-src 'self' data: https://cdn.jsdelivr.net; "
+            "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+        )
+    else:
+        response.headers["Content-Security-Policy"] = os.getenv(
+            "NETWORKGUARD_CSP",
+            "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+        )
+
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"

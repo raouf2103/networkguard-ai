@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NetworkGuard AI | Présentation</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="progress" id="progress"></div>
+    <nav class="dock" aria-label="Navigation de la présentation">
+      <button data-target="hero">Intro</button>
+      <button data-target="problem">Problème</button>
+      <button data-target="solution">Solution</button>
+      <button data-target="demo">Démo</button>
+      <button data-target="market">Marché</button>
+      <button data-target="roadmap">Roadmap</button>
+    </nav>
+
+    <main>
+      <section class="scene hero" id="hero">
+        <div class="hero-media">
+          <img src="../../landing/assets/threat_attack.png" alt="Visualisation abstraite de cyberattaque" />
+        </div>
+        <div class="hero-copy reveal">
+          <div class="eyebrow">Projet innovant en phase MVP</div>
+          <h1>NetworkGuard AI</h1>
+          <p>Une présentation visuelle pour expliquer une cybersécurité réseau simple, locale et accessible aux PME algériennes.</p>
+          <div class="hero-actions">
+            <a href="#problem">Commencer</a>
+            <span>Utilisez les flèches du clavier pendant la présentation</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene split" id="problem">
+        <div class="panel-copy reveal">
+          <div class="eyebrow">Le problème</div>
+          <h2>La PME travaille en réseau, mais elle ne voit pas son réseau.</h2>
+          <p>Les appareils se connectent, les incidents arrivent, mais le responsable découvre souvent le problème trop tard.</p>
+        </div>
+        <div class="risk-wall reveal">
+          <article>
+            <strong>Visibilité</strong>
+            <span>Faible</span>
+          </article>
+          <article>
+            <strong>Expertise</strong>
+            <span>Limitée</span>
+          </article>
+          <article>
+            <strong>Budget</strong>
+            <span>Contraint</span>
+          </article>
+          <article>
+            <strong>Réaction</strong>
+            <span>Tardive</span>
+          </article>
+        </div>
+      </section>
+
+      <section class="scene before-after" id="before-after">
+        <div class="before reveal">
+          <h2>Avant</h2>
+          <div class="network-map dimmed">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <p>Des appareils inconnus, peu d’alertes, aucun rapport clair.</p>
+        </div>
+        <div class="after reveal">
+          <h2>Avec NetworkGuard AI</h2>
+          <div class="network-map active">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <p>Les appareils deviennent visibles et les menaces sont classées.</p>
+        </div>
+      </section>
+
+      <section class="scene solution" id="solution">
+        <div class="section-title reveal">
+          <div class="eyebrow">La solution</div>
+          <h2>Un seul agent observe. La plateforme explique.</h2>
+        </div>
+        <div class="flow reveal">
+          <div class="flow-step">
+            <div class="orb">01</div>
+            <h3>Agent réseau</h3>
+            <p>Collecte les appareils et les signaux suspects.</p>
+          </div>
+          <div class="flow-line"></div>
+          <div class="flow-step">
+            <div class="orb">02</div>
+            <h3>Analyse IA</h3>
+            <p>Classe le trafic selon le niveau de risque.</p>
+          </div>
+          <div class="flow-line"></div>
+          <div class="flow-step">
+            <div class="orb">03</div>
+            <h3>Dashboard</h3>
+            <p>Affiche alertes, appareils et rapports compréhensibles.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene picture-story" id="discovery">
+        <div class="image-frame reveal">
+          <img src="../../landing/assets/hero_shield.png" alt="Bouclier numérique représentant la protection réseau" />
+        </div>
+        <div class="story-grid reveal">
+          <div>
+            <b>Sans agent sur chaque appareil</b>
+            <span>ARP cache, scan ARP, hostname, ports ouverts.</span>
+          </div>
+          <div>
+            <b>Inventaire lisible</b>
+            <span>IP, MAC, vendor, type d’appareil, état et risque.</span>
+          </div>
+          <div>
+            <b>Déploiement simple</b>
+            <span>Un poste de supervision dans le réseau suffit pour démarrer.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene charts" id="demo">
+        <div class="section-title reveal">
+          <div class="eyebrow">Détection</div>
+          <h2>Les signaux réseau deviennent des décisions simples.</h2>
+        </div>
+        <div class="chart-layout">
+          <div class="bars reveal">
+            <div class="bar-row" style="--value: 92%; --color: #ff5a66">
+              <label>DDoS / DoS</label>
+              <span></span>
+            </div>
+            <div class="bar-row" style="--value: 78%; --color: #ffbd4a">
+              <label>Port scan</label>
+              <span></span>
+            </div>
+            <div class="bar-row" style="--value: 65%; --color: #a78bfa">
+              <label>Brute force</label>
+              <span></span>
+            </div>
+            <div class="bar-row" style="--value: 58%; --color: #22c7ff">
+              <label>C2 suspect</label>
+              <span></span>
+            </div>
+          </div>
+          <div class="radar reveal">
+            <div class="radar-ring r1"></div>
+            <div class="radar-ring r2"></div>
+            <div class="radar-ring r3"></div>
+            <div class="sweep"></div>
+            <i style="--x: 22%; --y: 38%"></i>
+            <i style="--x: 70%; --y: 28%"></i>
+            <i style="--x: 58%; --y: 72%"></i>
+            <i style="--x: 36%; --y: 66%"></i>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene market" id="market">
+        <div class="section-title reveal">
+          <div class="eyebrow">Marché</div>
+          <h2>La première cible : les PME qui ont un réseau, mais pas de SOC.</h2>
+        </div>
+        <div class="market-grid reveal">
+          <article>
+            <span>01</span>
+            <b>Cabinets médicaux</b>
+          </article>
+          <article>
+            <span>02</span>
+            <b>Écoles privées</b>
+          </article>
+          <article>
+            <span>03</span>
+            <b>Bureaux comptables</b>
+          </article>
+          <article>
+            <span>04</span>
+            <b>Petites industries</b>
+          </article>
+        </div>
+      </section>
+
+      <section class="scene business" id="business">
+        <div class="section-title reveal">
+          <div class="eyebrow">Business model</div>
+          <h2>Un abonnement simple, adapté à la taille de la PME.</h2>
+        </div>
+        <div class="pricing reveal">
+          <article>
+            <h3>Basic</h3>
+            <p>Dashboard, alertes et inventaire.</p>
+            <b>Petite structure</b>
+          </article>
+          <article class="featured">
+            <h3>Pro</h3>
+            <p>Rapports, historique et suivi des incidents.</p>
+            <b>PME active</b>
+          </article>
+          <article>
+            <h3>Enterprise</h3>
+            <p>Multi-sites, support et intégrations futures.</p>
+            <b>Organisation structurée</b>
+          </article>
+        </div>
+      </section>
+
+      <section class="scene roadmap" id="roadmap">
+        <div class="section-title reveal">
+          <div class="eyebrow">Roadmap</div>
+          <h2>Passer d’un MVP démontrable à un produit pilote.</h2>
+        </div>
+        <div class="timeline reveal">
+          <article>
+            <span>Maintenant</span>
+            <b>Démo stable</b>
+          </article>
+          <article>
+            <span>1 mois</span>
+            <b>Corrections critiques</b>
+          </article>
+          <article>
+            <span>3 mois</span>
+            <b>Pilotes PME</b>
+          </article>
+          <article>
+            <span>6-12 mois</span>
+            <b>SaaS complet</b>
+          </article>
+        </div>
+      </section>
+
+      <section class="scene close" id="close">
+        <div class="close-card reveal">
+          <img src="../../landing/assets/logo.png" alt="Logo NetworkGuard AI" />
+          <h2>NetworkGuard AI</h2>
+          <p>Rendre la cybersécurité réseau visible, simple et accessible pour les PME algériennes.</p>
+          <a href="#hero">Revoir la présentation</a>
+        </div>
+      </section>
+    </main>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
