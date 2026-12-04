@@ -1,15 +1,15 @@
 {
   "files": {
-    "main.css": "/networkguard-ai/static/css/main.f855e6bc.css",
-    "main.js": "/networkguard-ai/static/js/main.7bf9b73b.js",
-    "static/js/453.03346f77.chunk.js": "/networkguard-ai/static/js/453.03346f77.chunk.js",
-    "index.html": "/networkguard-ai/index.html",
-    "main.f855e6bc.css.map": "/networkguard-ai/static/css/main.f855e6bc.css.map",
-    "main.7bf9b73b.js.map": "/networkguard-ai/static/js/main.7bf9b73b.js.map",
-    "453.03346f77.chunk.js.map": "/networkguard-ai/static/js/453.03346f77.chunk.js.map"
+    "main.css": "/static/css/main.f855e6bc.css",
+    "main.js": "/static/js/main.6e5d7cb0.js",
+    "static/js/453.03346f77.chunk.js": "/static/js/453.03346f77.chunk.js",
+    "index.html": "/index.html",
+    "main.f855e6bc.css.map": "/static/css/main.f855e6bc.css.map",
+    "main.6e5d7cb0.js.map": "/static/js/main.6e5d7cb0.js.map",
+    "453.03346f77.chunk.js.map": "/static/js/453.03346f77.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.f855e6bc.css",
-    "static/js/main.7bf9b73b.js"
+    "static/js/main.6e5d7cb0.js"
   ]
 }
