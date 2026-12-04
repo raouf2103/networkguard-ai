@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Shield, AlertTriangle, Activity, Wifi, Bell, Settings, Server, Lock, Eye, ChevronUp, ChevronDown, LogOut } from 'lucide-react';
-import Login3D from './Login3D';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import LandingPage from './LandingPage';
+import LoginPage from './LoginPage';
 import AgentPage from './AgentPage';
 import MenacesPage from './MenacesPage';
 import AppareilsPage from './AppareilsPage';
@@ -211,6 +213,9 @@ export default function App() {
     setLoggedIn(true);
     localStorage.setItem('user', JSON.stringify(user));
     localStorage.setItem('last_login', Date.now().toString());
+    if (window.location.pathname !== '/') {
+      window.history.replaceState({}, '', '/');
+    }
   };
 
   const handleLogout = async () => {
@@ -219,7 +224,16 @@ export default function App() {
     setCurrentUser(null);
   };
 
-  if (!loggedIn) return <Login3D onLogin={handleLogin} />;
+  if (!loggedIn) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
+          <Route path="*" element={<LandingPage />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
 
   if (currentUser?.role === 'superadmin') {
     return <SuperAdminDashboard />;

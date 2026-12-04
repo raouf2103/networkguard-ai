@@ -1,47 +1,15 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
-  Shield, Lock, User, Eye, EyeOff, Zap, Globe, Activity,
-  Cpu, Wifi, ChevronRight, Moon, Sun, X, Play, ArrowRight,
-  ShieldCheck, LogIn, Mail, Phone,
-  BarChart2, Bell, Server, Cloud, Terminal, Target
+  Shield, Lock, User, Zap, Globe, Activity, Cpu, Wifi, ChevronRight,
+  Moon, Sun, X, Play, ShieldCheck, Mail, Phone, BarChart2, Bell, Server,
 } from 'lucide-react';
-import { API_BASE_URL, saveSession } from './api';
 import { useLanguage } from './i18n';
+import { getCyberColors, CYBER_BACKGROUND_IMAGE } from './theme';
 
 gsap.registerPlugin(ScrollTrigger);
-
-// ==================== THEME COLORS ====================
-const getCyberColors = (dark) => ({
-  bg: dark ? '#0a0a14' : '#f0f4fc',
-  nav: dark ? 'rgba(5,5,20,0.95)' : 'rgba(255,255,255,0.95)',
-  navBorder: dark ? 'rgba(0,255,200,0.2)' : 'rgba(0,180,216,0.2)',
-  brand: dark ? '#e2e8ff' : '#0b1120',
-  link: dark ? '#8a9bb5' : '#4b5565',
-  h1: dark ? '#ffffff' : '#0b1120',
-  desc: dark ? '#8a9bb5' : '#4b5565',
-  card: dark ? 'rgba(15,25,45,0.85)' : 'rgba(255,255,255,0.9)',
-  cardBorder: dark ? 'rgba(0,255,200,0.2)' : 'rgba(0,180,216,0.2)',
-  primary: '#ff3b3b',
-  secondary: '#00e5ff',
-  accent: '#ffaa00',
-  tertiary: '#9d4edd',
-  quaternary: '#00ff88',
-  btnBg: 'linear-gradient(135deg, #ff3b3b, #ffaa00)',
-  inpBg: dark ? '#0f1422' : '#ffffff',
-  inpBorder: dark ? '#2a2e42' : '#cbd5e1',
-  inpColor: dark ? '#e2e8f0' : '#1e293b',
-  lbl: dark ? '#94a3b8' : '#475569',
-  cTitle: dark ? '#f8fafc' : '#0f172a',
-  cSub: dark ? '#94a3b8' : '#64748b',
-  hint: dark ? '#334155' : '#94a3b8',
-  divider: 'linear-gradient(90deg,transparent,#ff3b3b,#00e5ff,transparent)',
-  errBg: dark ? 'rgba(255,59,59,0.1)' : '#fee2e2',
-  errBc: dark ? 'rgba(255,59,59,0.4)' : '#fecaca',
-  statusPill: dark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)',
-  glowLine: 'linear-gradient(90deg,transparent,#ff3b3b,#00e5ff,#ffaa00,transparent)',
-});
 
 // ==================== STAT COUNTER ====================
 function StatCounter({ end, suffix, label, start }) {
@@ -179,7 +147,7 @@ function DemoModal({ dark, onClose }) {
             </div>
           ))}
         </div>
-        <button onClick={onClose} style={{ width: '100%', background: colors.btnBg, border: 'none', borderRadius: 16, padding: '16px', color: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', boxShadow: `0 12px 30px ${colors.primary}50` }}><Zap size={18} /> Essayer gratuitement</button>
+        <Link to="/login" style={{ display: 'block', textAlign: 'center', textDecoration: 'none', width: '100%', background: colors.btnBg, border: 'none', borderRadius: 16, padding: '16px', color: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', boxShadow: `0 12px 30px ${colors.primary}50` }}><Zap size={18} /> Essayer gratuitement</Link>
       </div>
     </div>
   );
@@ -207,7 +175,7 @@ function PricingModal({ dark, onClose }) {
               {p.features.map((f, j) => (
                 <div key={j} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: colors.link, marginBottom: 10 }}><ShieldCheck size={14} color={p.color} /> {f}</div>
               ))}
-              <button style={{ width: '100%', border: 'none', borderRadius: 12, padding: '13px', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', marginTop: 20, fontFamily: 'inherit', background: `linear-gradient(135deg, ${p.color}, ${p.color}cc)`, boxShadow: `0 8px 25px ${p.color}40` }}>Choisir {p.name}</button>
+              <Link to="/login" onClick={onClose} style={{ display: 'block', textAlign: 'center', textDecoration: 'none', width: '100%', border: 'none', borderRadius: 12, padding: '13px', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', marginTop: 20, fontFamily: 'inherit', background: `linear-gradient(135deg, ${p.color}, ${p.color}cc)`, boxShadow: `0 8px 25px ${p.color}40` }}>Choisir {p.name}</Link>
             </div>
           ))}
         </div>
@@ -216,15 +184,9 @@ function PricingModal({ dark, onClose }) {
   );
 }
 
-// ==================== MAIN COMPONENT (LUXURY CINEMATIC - FIXED) ====================
-export default function Login3D({ onLogin }) {
+// ==================== MAIN LANDING PAGE ====================
+export default function LandingPage() {
   const { language, t } = useLanguage();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [glitch, setGlitch] = useState(false);
   const [typed, setTyped] = useState('');
   const [dark, setDark] = useState(true);
   const [showDemo, setShowDemo] = useState(false);
@@ -262,12 +224,12 @@ export default function Login3D({ onLogin }) {
     return () => clearInterval(iv);
   }, [language]);
 
-  // SMOOTH ZOOM ON BACKGROUND using scroll event (no ScrollTrigger issues)
+  // Smooth background zoom on scroll
   useEffect(() => {
     const handleScroll = () => {
       if (bgRef.current) {
-        const scrollPercent = window.scrollY / (document.body.scrollHeight - window.innerHeight);
-        const scale = 1 + scrollPercent * 0.25; // zoom max 25%
+        const scrollPercent = window.scrollY / (document.body.scrollHeight - window.innerHeight || 1);
+        const scale = 1 + Math.min(Math.max(scrollPercent, 0), 1) * 0.25;
         bgRef.current.style.transform = `scale(${scale})`;
       }
     };
@@ -275,12 +237,12 @@ export default function Login3D({ onLogin }) {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Parallax effect for floating icons (safe)
+  // Parallax floating icons
   useEffect(() => {
     const icons = document.querySelectorAll('.floating-icon');
     if (!icons.length) return;
     const handleParallax = () => {
-      const scrollPercent = window.scrollY / (document.body.scrollHeight - window.innerHeight);
+      const scrollPercent = window.scrollY / (document.body.scrollHeight - window.innerHeight || 1);
       icons.forEach((icon, i) => {
         const y = scrollPercent * 150 * (i % 2 === 0 ? 1 : -1);
         icon.style.transform = `translateY(${y}px)`;
@@ -298,7 +260,7 @@ export default function Login3D({ onLogin }) {
     );
   }, []);
 
-  // Observe stats section to trigger counters
+  // Trigger stat counters when in view
   useEffect(() => {
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
@@ -309,84 +271,33 @@ export default function Login3D({ onLogin }) {
     return () => observer.disconnect();
   }, []);
 
-  const go = async () => {
-    setError('');
-    if (!email || !password) {
-      setGlitch(true); setTimeout(() => setGlitch(false), 350);
-      setError(t('login.fillAll'));
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        const statusRes = await fetch(`${API_BASE_URL}/api/company/status`, {
-          credentials: 'include',
-        });
-        const status = await statusRes.json();
-        if (!statusRes.ok) {
-          setError(status.detail || t('login.invalidSession'));
-          setLoading(false);
-          return;
-        }
-        if (!status.can_access) {
-          const daysLeft = Number(status.days_left);
-          const expiredDays = Number.isFinite(daysLeft) ? Math.abs(daysLeft) : 0;
-          setError(t('login.expired', { days: expiredDays }));
-          setLoading(false);
-          return;
-        }
-        saveSession(data.user, null, data.refresh_token, data.csrf_token);
-        onLogin(data.user);
-      } else {
-        setGlitch(true); setTimeout(() => setGlitch(false), 350);
-        setError(data.detail || t('login.incorrect'));
-      }
-    } catch (e) {
-      setGlitch(true); setTimeout(() => setGlitch(false), 350);
-      setError(t('login.offline'));
-    }
-    setLoading(false);
-  };
-
   const scrollTo = (ref) => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const colors = useMemo(() => getCyberColors(dark), [dark]);
 
   return (
-    <div style={{ fontFamily: "'Inter','Segoe UI',sans-serif", position: 'relative', overflow: 'hidden', minHeight: '100vh', transition: 'background 0.5s' }}>
-      {/* CINEMATIC BACKGROUND - SINGLE HIGH-QUALITY IMAGE WITH ZOOM (no ScrollTrigger) */}
+    <div style={{ fontFamily: "'Inter','Segoe UI',sans-serif", position: 'relative', overflow: 'hidden', minHeight: '100vh', background: colors.bg, transition: 'background 0.5s' }}>
+      {/* CINEMATIC BACKGROUND */}
       <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '120%', zIndex: 0, overflow: 'hidden' }}>
         <div
           ref={bgRef}
           style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            height: '100%',
-            backgroundImage: 'url(https://images.pexels.com/photos/5380642/pexels-photo-5380642.jpeg?auto=compress&cs=tinysrgb&w=1600)',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            transformOrigin: 'center center',
-            willChange: 'transform',
+            position: 'absolute', top: 0, left: 0, width: '100%', height: '100%',
+            backgroundImage: CYBER_BACKGROUND_IMAGE,
+            backgroundSize: 'cover', backgroundPosition: 'center',
+            transformOrigin: 'center center', willChange: 'transform',
           }}
         />
         <div style={{ position: 'absolute', inset: 0, background: dark ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.5)', zIndex: 1 }} />
       </div>
 
-      {/* Floating Icons with Parallax (using class .floating-icon) */}
+      {/* Floating Icons with Parallax */}
       <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
         {[
           { Icon: Shield, x: '5%', y: '15%', size: 32, color: '#ff3b3b' },
-          { Icon: Target, x: '88%', y: '75%', size: 28, color: '#00e5ff' },
-          { Icon: Terminal, x: '15%', y: '80%', size: 30, color: '#ffaa00' },
+          { Icon: Globe, x: '88%', y: '75%', size: 28, color: '#00e5ff' },
+          { Icon: Cpu, x: '15%', y: '80%', size: 30, color: '#ffaa00' },
           { Icon: Server, x: '92%', y: '20%', size: 34, color: '#9d4edd' },
-          { Icon: Cloud, x: '45%', y: '5%', size: 26, color: '#00ff88' },
+          { Icon: Wifi, x: '45%', y: '5%', size: 26, color: '#00ff88' },
         ].map(({ Icon, x, y, size, color }, i) => (
           <div key={i} className="floating-icon" style={{ position: 'absolute', left: x, top: y, opacity: 0.2, filter: `drop-shadow(0 0 15px ${color})` }}>
             <Icon size={size} color={color} />
@@ -418,26 +329,26 @@ export default function Login3D({ onLogin }) {
           <button onClick={() => setDark(!dark)} style={{ width: 38, height: 38, borderRadius: 12, background: `${colors.primary}10`, border: `1px solid ${colors.primary}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}>
             {dark ? <Sun size={18} color={colors.accent} /> : <Moon size={18} color={colors.link} />}
           </button>
-          <span style={{ color: colors.link, fontSize: 15, cursor: 'pointer', fontWeight: 600 }} onClick={() => scrollTo(heroRef)}>{t('nav.login')}</span>
-          <button onClick={() => setShowPricing(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, background: colors.btnBg, color: '#fff', fontSize: 14, fontWeight: 700, padding: '10px 24px', borderRadius: 14, cursor: 'pointer', boxShadow: `0 6px 25px ${colors.primary}60`, border: 'none', fontFamily: 'inherit' }}>
+          <Link to="/login" style={{ color: colors.link, fontSize: 15, fontWeight: 600, textDecoration: 'none' }}>{t('nav.login')}</Link>
+          <Link to="/login" style={{ display: 'flex', alignItems: 'center', gap: 8, background: colors.btnBg, color: '#fff', fontSize: 14, fontWeight: 700, padding: '10px 24px', borderRadius: 14, cursor: 'pointer', boxShadow: `0 6px 25px ${colors.primary}60`, border: 'none', fontFamily: 'inherit', textDecoration: 'none' }}>
             <Zap size={16} /> {t('nav.demoFree')}
-          </button>
+          </Link>
         </div>
       </nav>
 
       {/* Main Content */}
       <main style={{ position: 'relative', zIndex: 1 }}>
         {/* Hero Section */}
-        <section ref={heroRef} style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 60px', gap: 40 }}>
-          <div style={{ flex: 1, maxWidth: 560 }}>
-            <div style={{ display: 'flex', gap: 12, marginBottom: 28 }}>
+        <section ref={heroRef} style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', padding: '0 60px', gap: 40 }}>
+          <div style={{ flex: 1, maxWidth: 640 }}>
+            <div style={{ display: 'flex', gap: 12, marginBottom: 28, flexWrap: 'wrap' }}>
               {[
                 { ico: <Activity size={12} />, txt: t('hero.systemActive'), color: colors.secondary },
                 { ico: <Cpu size={12} />, txt: t('hero.aiVersion'), color: colors.primary },
                 { ico: <Wifi size={12} />, txt: t('hero.uptime'), color: colors.accent },
-              ].map((t, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, background: `${t.color}15`, border: `1px solid ${t.color}40`, borderRadius: 20, padding: '6px 14px', fontSize: 12, fontWeight: 700, color: t.color }}>
-                  {t.ico}<span>{t.txt}</span>
+              ].map((item, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, background: `${item.color}15`, border: `1px solid ${item.color}40`, borderRadius: 20, padding: '6px 14px', fontSize: 12, fontWeight: 700, color: item.color }}>
+                  {item.ico}<span>{item.txt}</span>
                 </div>
               ))}
             </div>
@@ -448,7 +359,7 @@ export default function Login3D({ onLogin }) {
               </span>
             </h1>
             <p style={{ fontSize: 17, color: colors.desc, lineHeight: 1.8, marginBottom: 36 }}>{t('hero.description')}</p>
-            <div style={{ display: 'flex', gap: 32, marginBottom: 36 }}>
+            <div style={{ display: 'flex', gap: 32, marginBottom: 36, flexWrap: 'wrap' }}>
               {[
                 { v: 1542, suf: '+', l: t('hero.smeProtected'), col: colors.primary },
                 { v: 99.8, suf: '%', l: t('hero.aiPrecision'), col: colors.accent },
@@ -461,47 +372,14 @@ export default function Login3D({ onLogin }) {
                 </div>
               ))}
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <button onClick={() => setShowPricing(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, background: colors.btnBg, color: '#fff', fontSize: 15, fontWeight: 700, padding: '15px 32px', borderRadius: 16, cursor: 'pointer', boxShadow: `0 12px 35px ${colors.primary}50`, border: 'none' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+              <Link to="/login" style={{ display: 'flex', alignItems: 'center', gap: 8, background: colors.btnBg, color: '#fff', fontSize: 15, fontWeight: 700, padding: '15px 32px', borderRadius: 16, cursor: 'pointer', boxShadow: `0 12px 35px ${colors.primary}50`, border: 'none', textDecoration: 'none' }}>
                 <Zap size={18} /> {t('hero.startFree')}
-              </button>
+              </Link>
               <button onClick={() => setShowDemo(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, color: colors.link, fontSize: 15, fontWeight: 600, padding: '15px 28px', borderRadius: 16, border: `1px solid ${colors.navBorder}`, background: colors.statusPill, cursor: 'pointer' }}>
                 {t('hero.viewDemo')} <ChevronRight size={16} />
               </button>
             </div>
-          </div>
-
-          {/* Login Card */}
-          <div style={{ width: 400, flexShrink: 0, background: colors.card, border: `1px solid ${colors.cardBorder}`, borderRadius: 32, padding: '32px 30px', backdropFilter: 'blur(40px)', boxShadow: dark ? '0 30px 80px rgba(0,0,0,0.5)' : '0 30px 80px rgba(0,0,0,0.1)', transform: glitch ? 'translateX(-5px) skewX(-1deg)' : 'none', transition: 'transform 0.1s', position: 'relative' }}>
-            <div style={{ position: 'absolute', top: -1, left: '15%', right: '15%', height: 2, background: colors.glowLine, borderRadius: '50%' }} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 24 }}>
-              <div style={{ width: 48, height: 48, borderRadius: 20, background: `${colors.primary}18`, border: `1px solid ${colors.primary}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Shield size={24} color={colors.primary} /></div>
-              <div><div style={{ fontWeight: 800, fontSize: 18, color: colors.cTitle }}>{t('login.title')}</div><div style={{ fontSize: 12, color: colors.cSub }}>{t('login.subtitle')}</div></div>
-              <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 5, background: `${colors.secondary}15`, border: `1px solid ${colors.secondary}30`, borderRadius: 20, padding: '5px 12px', color: colors.secondary, fontSize: 11, fontWeight: 700 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: colors.secondary, animation: 'pulse 1.5s infinite' }} /> {t('login.secured')}
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
-              {[
-                { ico: <Activity size={10} />, txt: t('login.aiActive'), col: colors.secondary },
-                { ico: <Cpu size={10} />, txt: t('login.scans'), col: colors.accent },
-                { ico: <Globe size={10} />, txt: t('login.online'), col: colors.primary },
-              ].map((p, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${p.col}40`, borderRadius: 20, padding: '5px 12px', fontSize: 11, fontWeight: 700, color: p.col, background: `${p.col}10` }}>
-                  {p.ico}<span>{p.txt}</span>
-                </div>
-              ))}
-            </div>
-            <div style={{ height: 1, background: colors.divider, marginBottom: 20 }} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div><label style={{ fontSize: 13, fontWeight: 600, color: colors.lbl, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><User size={12} /> {t('login.email')}</label><input style={{ width: '100%', background: colors.inpBg, border: `1px solid ${colors.inpBorder}`, borderRadius: 14, padding: '14px 16px', color: colors.inpColor, fontSize: 14, fontFamily: 'inherit', transition: 'all 0.3s' }} type="email" placeholder="admin@networkguard.dz" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} /></div>
-              <div><label style={{ fontSize: 13, fontWeight: 600, color: colors.lbl, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><Lock size={12} /> {t('login.password')}</label><div style={{ position: 'relative' }}><input style={{ width: '100%', background: colors.inpBg, border: `1px solid ${colors.inpBorder}`, borderRadius: 14, padding: '14px 44px 14px 16px', color: colors.inpColor, fontSize: 14, fontFamily: 'inherit' }} type={showPass ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} /><div style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', cursor: 'pointer' }} onClick={() => setShowPass(!showPass)}>{showPass ? <EyeOff size={16} color={colors.lbl} /> : <Eye size={16} color={colors.lbl} />}</div></div></div>
-              {error && <div style={{ background: colors.errBg, border: `1px solid ${colors.errBc}`, borderRadius: 12, padding: '12px 16px', color: '#ff4444', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>⚠ {error}</div>}
-              <button style={{ background: colors.btnBg, border: 'none', borderRadius: 16, padding: '16px', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', boxShadow: `0 12px 35px ${colors.primary}60`, transition: 'all 0.2s' }} onClick={go} disabled={loading}>
-                {loading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}><div style={{ height: 4, width: '100%', borderRadius: 2, background: 'linear-gradient(90deg,rgba(255,255,255,0.3),#fff,rgba(255,255,255,0.3))', backgroundSize: '200% 100%', animation: 'shimmer 1s linear infinite' }} /><span style={{ fontSize: 12, letterSpacing: 1 }}>{t('login.verifying')}</span></div> : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><LogIn size={16} /> {t('login.submit')} <ArrowRight size={16} /></span>}
-              </button>
-            </div>
-            <div style={{ textAlign: 'center', marginTop: 18, color: colors.hint, fontSize: 11 }}>{t('login.demoHint')}</div>
           </div>
         </section>
 
@@ -511,10 +389,10 @@ export default function Login3D({ onLogin }) {
           <p style={{ textAlign: 'center', color: colors.link, maxWidth: 650, margin: '0 auto 70px', fontSize: 17 }}>{t('features.subtitle')}</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 30 }}>
             {[
-              { icon: Target, title: t('features.proactive.title'), desc: t('features.proactive.desc') },
+              { icon: Shield, title: t('features.proactive.title'), desc: t('features.proactive.desc') },
               { icon: Bell, title: t('features.alerts.title'), desc: t('features.alerts.desc') },
               { icon: Cpu, title: t('features.ai.title'), desc: t('features.ai.desc') },
-              { icon: Shield, title: t('features.layers.title'), desc: t('features.layers.desc') },
+              { icon: Lock, title: t('features.layers.title'), desc: t('features.layers.desc') },
               { icon: Lock, title: t('features.encryption.title'), desc: t('features.encryption.desc') },
               { icon: BarChart2, title: t('features.reports.title'), desc: t('features.reports.desc') },
             ].map((feat, i) => <FeatureCard key={i} {...feat} index={i} dark={dark} />)}
@@ -552,7 +430,7 @@ export default function Login3D({ onLogin }) {
               { quote: 'NetworkGuard a sauvé notre infrastructure lors d\'une attaque DDoS.', author: 'CTO, Algerian Cloud' },
               { quote: 'Simple, efficace et abordable – l\'IA détecte tout.', author: 'Responsable sécurité, Banque X' },
               { quote: 'Le support est réactif et les rapports très clairs.', author: 'CEO, Startup Cyb' },
-            ].map((t, i) => <TestimonialCard key={i} {...t} dark={dark} index={i} />)}
+            ].map((item, i) => <TestimonialCard key={i} {...item} dark={dark} index={i} />)}
           </div>
         </section>
 
@@ -560,7 +438,23 @@ export default function Login3D({ onLogin }) {
         <footer style={{ padding: '50px 60px', borderTop: `1px solid ${colors.navBorder}`, background: colors.nav, backdropFilter: 'blur(20px)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 30 }}>
             <div><div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}><Shield size={22} color={colors.primary} /><span style={{ fontWeight: 800, fontSize: 18, color: colors.brand }}>NetworkGuard</span></div><p style={{ color: colors.link }}>{t('footer.rights')}</p></div>
-            <div style={{ display: 'flex', gap: 40 }}><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.product')}</h4><p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>{t('nav.features')}</p><p style={{ color: colors.link, cursor: 'pointer' }}>{t('nav.pricing')}</p></div><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.company')}</h4><p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>{t('footer.about')}</p><p style={{ color: colors.link, cursor: 'pointer' }}>{t('footer.blog')}</p></div><div><h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.contact')}</h4><div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}><Mail size={14} /> contact@networkguard.dz</div><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Phone size={14} /> +213 555 12 34 56</div></div></div>
+            <div style={{ display: 'flex', gap: 40 }}>
+              <div>
+                <h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.product')}</h4>
+                <p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>{t('nav.features')}</p>
+                <p style={{ color: colors.link, cursor: 'pointer' }}>{t('nav.pricing')}</p>
+              </div>
+              <div>
+                <h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.company')}</h4>
+                <p style={{ color: colors.link, cursor: 'pointer', marginBottom: 8 }}>{t('footer.about')}</p>
+                <p style={{ color: colors.link, cursor: 'pointer' }}>{t('footer.blog')}</p>
+              </div>
+              <div>
+                <h4 style={{ color: colors.brand, marginBottom: 14 }}>{t('footer.contact')}</h4>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: colors.link }}><Mail size={14} /> contact@networkguard.dz</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: colors.link }}><Phone size={14} /> +213 555 12 34 56</div>
+              </div>
+            </div>
           </div>
         </footer>
       </main>
@@ -571,17 +465,11 @@ export default function Login3D({ onLogin }) {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        input::placeholder { color: #64748b; }
-        input:focus { outline: none; border-color: #ff3b3b !important; box-shadow: 0 0 0 3px rgba(255,59,59,0.2) !important; }
         button:hover { filter: brightness(1.05); transform: translateY(-2px); transition: all 0.2s; }
         button:active { transform: translateY(0); }
         @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
-        @keyframes shimmer { 0%{background-position:-300% center} 100%{background-position:300% center} }
-        @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.3;transform:scale(1.3)} }
         html { scroll-behavior: smooth; }
-        .floating-icon {
-          transition: transform 0.2s ease-out;
-        }
+        .floating-icon { transition: transform 0.2s ease-out; }
       `}</style>
     </div>
   );
