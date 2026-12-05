@@ -2469,3 +2469,96 @@
     transform: none;
   }
 }
+
+/* ── Mobile menu backdrop (phone only) ─────────────────── */
+.nav-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgba(3, 10, 18, 0.55);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: ngBackdropFade 180ms ease both;
+}
+
+@keyframes ngBackdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (min-width: 761px) {
+  .nav-backdrop {
+    display: none;
+  }
+}
+
+/* ── Phone polish: cleaner rhythm, structure & pricing ─── */
+@media (max-width: 760px) {
+  .hero-brand-title {
+    line-height: 1.04;
+  }
+
+  .hero-description {
+    max-width: 46ch;
+  }
+
+  .content-section {
+    padding-block: 56px;
+  }
+
+  .section-heading {
+    margin-bottom: 24px;
+  }
+
+  .section-heading h2 {
+    line-height: 1.16;
+  }
+
+  .problem-card,
+  .feature-card {
+    border-radius: 14px;
+  }
+
+  .pricing-card {
+    padding: 22px 19px;
+  }
+
+  .plan-price {
+    margin-block: 18px 14px;
+  }
+
+  .plan-price span {
+    font-size: 34px;
+  }
+
+  .pricing-card li {
+    font-size: 12px;
+  }
+
+  .contact-banner-inner .button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .hero-brand-title {
+    line-height: 1;
+  }
+
+  .hero-description {
+    font-size: 13px;
+  }
+
+  .plan-price span {
+    font-size: 31px;
+  }
+
+  .preview-footnote {
+    padding-inline: 12px;
+  }
+
+  .footer-main {
+    padding-block: 32px 22px;
+  }
+}

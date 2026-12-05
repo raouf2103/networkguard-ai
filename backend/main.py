@@ -934,36 +934,6 @@ def process_agent_data(data: dict, db: Session, x_agent_key: str | None = None):
                 except Exception as e:
                     print(f"[EMAIL ERROR] {e}")
 
-    # ================================================
-    # DB CLEANUP: Only keep last 1000 ThreatLogs per company to avoid huge DB
-    # ================================================
-    try:
-        all_companies_to_clean = set()
-        if company_id:
-            all_companies_to_clean.add(company_id)
-        # Always clean global company_id 1
-        all_companies_to_clean.add(1)
-        for cid in all_companies_to_clean:
-            # Get IDs of the 1000 newest logs to keep
-            keep_ids_subq = (
-                db.query(ThreatLog.id)
-                .filter(ThreatLog.company_id == cid)
-                .order_by(ThreatLog.detected_at.desc())
-                .limit(1000)
-                .subquery()
-            )
-            # Delete everything older for that company
-            (
-                db.query(ThreatLog)
-                .filter(
-                    ThreatLog.company_id == cid,
-                    ~ThreatLog.id.in_(keep_ids_subq)
-                )
-                .delete(synchronize_session=False)
-            )
-    except Exception as e:
-        print(f"[DB CLEANUP WARNING] Could not prune old ThreatLogs: {e}")
-
     db.commit()
     return {"success": True, "threats_processed": len(threats_detected)}
 

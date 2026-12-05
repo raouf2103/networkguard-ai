@@ -238,8 +238,23 @@ export default function App() {
       const onFocus = () => fetchDashboard();
       window.addEventListener('focus', onFocus);
       document.addEventListener('visibilitychange', onFocus);
+
+      // Daily reload at 00:00 (local time): refresh the numbers at midnight,
+      // then reschedule for the next day.
+      let midnightTimer;
+      const scheduleMidnightReload = () => {
+        const now = new Date();
+        const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+        midnightTimer = setTimeout(() => {
+          fetchDashboard();
+          scheduleMidnightReload();
+        }, nextMidnight.getTime() - now.getTime());
+      };
+      scheduleMidnightReload();
+
       return () => {
         clearInterval(interval);
+        clearTimeout(midnightTimer);
         window.removeEventListener('focus', onFocus);
         document.removeEventListener('visibilitychange', onFocus);
       };

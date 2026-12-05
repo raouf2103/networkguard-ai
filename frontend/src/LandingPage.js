@@ -475,6 +475,19 @@ export default function LandingPage({ onLogin, loginOnLoad = false }) {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // Mobile nav: close on Escape and when the viewport grows back to desktop.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setMenuOpen(false); };
+    const onResize = () => { if (window.innerWidth > 760) setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [menuOpen]);
+
   const plans = [
     { id: 'basic', name: t('pricing.basic'), price: '19,900', description: t('pricing.starterDesc'), devices: 'pricing.devicesBasic', features: ['pricing.featureRealtime', 'pricing.featureAlerts', 'pricing.featureEmail', 'pricing.featureSupport'] },
     { id: 'professional', name: t('pricing.professional'), price: '29,900', description: t('pricing.teamDesc'), devices: 'pricing.devicesPro', featured: true, features: ['pricing.featurePlusBasic', 'pricing.featureAnalysis', 'pricing.featureReports', 'pricing.featurePrioritySupport'] },
@@ -529,6 +542,8 @@ export default function LandingPage({ onLogin, loginOnLoad = false }) {
           >
             {menuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
+
+          {menuOpen && <div className="nav-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
 
           <nav className={`main-nav${menuOpen ? ' menu-open' : ''}`} aria-label={t('nav.main')}>
             <button type="button" onClick={() => goToSection('platform')}>{t('nav.features')}</button>
