@@ -1014,13 +1014,14 @@ def login(request: Request, data: dict, db: Session = Depends(get_db)):
     })
     response.set_cookie("networkguard_access", access_token, httponly=True, secure=cookie_secure, samesite="lax", max_age=60 * 60)
     response.set_cookie("networkguard_refresh", refresh_token, httponly=True, secure=cookie_secure, samesite="lax", max_age=30 * 24 * 60 * 60)
-    response.set_cookie(csrf_cookie_name, csrf_token, httponly=False, secure=cookie_secure, samesite="strict", max_age=30 * 24 * 60 * 60)
+    response.set_cookie(csrf_cookie_name, csrf_token, httponly=False, secure=cookie_secure, samesite="lax", max_age=30 * 24 * 60 * 60)
     return response
 
 
 @app.post("/api/auth/refresh")
 @limiter.limit("5/minute")
-def refresh_access_token(request: Request, data: dict, db: Session = Depends(get_db)):
+def refresh_access_token(request: Request, data: dict | None = None, db: Session = Depends(get_db)):
+    data = data or {}
     token = data.get("refresh_token") or request.cookies.get("networkguard_refresh")
     if not token:
         raise HTTPException(status_code=400, detail="Refresh token required")
@@ -1055,7 +1056,8 @@ def refresh_access_token(request: Request, data: dict, db: Session = Depends(get
 
 
 @app.post("/api/auth/logout")
-def logout(request: Request, data: dict, db: Session = Depends(get_db)):
+def logout(request: Request, data: dict | None = None, db: Session = Depends(get_db)):
+    data = data or {}
     token = data.get("refresh_token") or request.cookies.get("networkguard_refresh")
     if token:
         stored = db.query(RefreshToken).filter(RefreshToken.token_hash == hash_refresh_token(token)).first()
