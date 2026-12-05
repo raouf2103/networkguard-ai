@@ -1486,6 +1486,87 @@ def get_stats(db: Session = Depends(get_db), current_user: dict = Depends(get_cu
         "timestamp": datetime.now().isoformat()
     }
 
+@app.get("/api/public/stats")
+def get_public_stats(db: Session = Depends(get_db)):
+    """Aggregate, anonymized platform-wide stats for the public landing page preview.
+    No per-company data is exposed — only global counts and the AI status."""
+    threats_query = db.query(ThreatLog)
+    devices_query = db.query(NetworkDevice)
+    threats_count = threats_query.count()
+    devices = devices_query.count()
+    critical = threats_query.filter(ThreatLog.threat_level == "critical").count()
+    warning = threats_query.filter(ThreatLog.threat_level == "warning").count()
+    security_score = 100 - min(100, (critical * 10) + (warning * 3))
+    return {
+        "threats_blocked": threats_count,
+        "devices_monitored": devices,
+        "active_alerts": threats_query.filter(ThreatLog.threat_level.in_(["warning", "critical"])).count(),
+        "security_score": max(0, security_score),
+        "ai_status": "active" if AI_MODEL.is_loaded else "heuristic",
+        "timestamp": datetime.now().isoformat()
+    }
+
+
+@app.get("/api/public/traffic")
+def get_public_traffic(db: Session = Depends(get_db)):
+    """Aggregate traffic samples from all threat logs for the public preview chart."""
+    logs = db.query(ThreatLog).order_by(ThreatLog.detected_at.desc()).limit(12).all()
+    if logs:
+        return {"traffic": [
+            {"time": str(l.detected_at)[11:16], "normal": max(0, float(l.packets or 0) - 100), "threats": float(l.packets or 0)}
+            for l in reversed(logs)
+        ]}
+    return {"traffic": []}
+
+
+@app.get("/api/public/threat-types")
+def get_public_threat_types(db: Session = Depends(get_db)):
+    """Threat-type distribution across the platform (counts only, no company info)."""
+    from collections import Counter
+    threats = db.query(ThreatLog).filter(ThreatLog.threat_level != "safe").all()
+    counter = Counter(t.threat_type for t in threats if t.threat_type)
+    top = counter.most_common(5)
+    return {"types": [{"name": name, "value": count} for name, count in top]}
+
+
+@app.get("/api/public/device-health")
+def get_public_device_health(db: Session = Depends(get_db)):
+    """Aggregate device health across the platform (counts only, no identifiers)."""
+    from collections import Counter
+    statuses = Counter((d.status or "safe") for d in db.query(NetworkDevice).all())
+    total = sum(statuses.values())
+    safe = statuses.get("safe", 0)
+    warning = statuses.get("warning", 0)
+    danger = statuses.get("danger", 0) + statuses.get("critical", 0)
+    return {"total": total, "safe": safe, "warning": warning, "danger": danger}
+
+
+@app.get("/api/public/recent-signals")
+def get_public_recent_signals(limit: int = 6, db: Session = Depends(get_db)):
+    """Most recent anonymized signals across the platform (type + level + time only)."""
+    logs = db.query(ThreatLog).order_by(ThreatLog.detected_at.desc()).limit(max(1, min(limit, 12))).all()
+    now = datetime.now()
+    signals = []
+    for log in logs:
+        detected = log.detected_at or now
+        delta = now - detected
+        minutes = int(delta.total_seconds() // 60)
+        if minutes < 1:
+            when = "now"
+        elif minutes < 60:
+            when = f"{minutes}m"
+        elif minutes < 1440:
+            when = f"{minutes // 60}h"
+        else:
+            when = f"{minutes // 1440}d"
+        signals.append({
+            "type": log.threat_type or "Signal",
+            "level": (log.threat_level or "info").lower(),
+            "time": when,
+        })
+    return {"signals": signals}
+
+
 @app.get("/api/threats/history")
 def get_history(
     start_date: str = None,

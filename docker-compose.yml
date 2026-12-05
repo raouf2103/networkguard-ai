@@ -58,7 +58,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        REACT_APP_API_URL: https://localhost
+        REACT_APP_API_URL: ""
     container_name: networkguard-frontend
     restart: unless-stopped
     ports:
