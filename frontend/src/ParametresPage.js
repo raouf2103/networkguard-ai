@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, Shield, Bell, User, Key, Save, CheckCircle, AlertTriangle } from 'lucide-react';
 import { API_BASE_URL, apiFetch } from './api';
+import useIsMobile from './useIsMobile';
 
 export default function ParametresPage() {
+  const isMobile = useIsMobile();
   const [notifications, setNotifications] = useState(true);
   const [autoScan, setAutoScan] = useState(true);
   const [scanInterval, setScanInterval] = useState(10);
@@ -11,18 +13,28 @@ export default function ParametresPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [loadingSettings, setLoadingSettings] = useState(true);
+  const [alertEmail, setAlertEmail] = useState('');
+  const [companyPlan, setCompanyPlan] = useState('');
 
-  // Load saved settings on mount
+  // Load saved settings and company alert email on mount
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const res = await apiFetch('/api/settings');
+        const [res, companyRes] = await Promise.all([
+          apiFetch('/api/settings'),
+          apiFetch('/api/company/status'),
+        ]);
         if (res.ok) {
           const data = await res.json();
           setNotifications(data.notifications ?? true);
           setAutoScan(data.auto_scan ?? true);
           setScanInterval(data.scan_interval ?? 10);
           setDarkMode(data.dark_mode ?? true);
+        }
+        if (companyRes.ok) {
+          const company = await companyRes.json();
+          setAlertEmail(company.email || '');
+          setCompanyPlan(company.plan || '');
         }
       } catch (e) {
         console.log('Could not load settings, using defaults');
@@ -36,19 +48,30 @@ export default function ParametresPage() {
     setSaving(true);
     setSaveError('');
     try {
-      const res = await apiFetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          notifications,
-          auto_scan: autoScan,
-          scan_interval: parseInt(scanInterval),
-          dark_mode: darkMode,
+      const [res, emailRes] = await Promise.all([
+        apiFetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            notifications,
+            auto_scan: autoScan,
+            scan_interval: parseInt(scanInterval),
+            dark_mode: darkMode,
+          }),
         }),
-      });
+        apiFetch('/api/company/alert-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: alertEmail.trim() }),
+        }),
+      ]);
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      if (!emailRes.ok) {
+        const err = await emailRes.json().catch(() => ({}));
+        throw new Error(err.detail || "Email d'alerte invalide");
       }
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -115,7 +138,7 @@ export default function ParametresPage() {
       {/* Profile */}
       <div style={s.section}>
         <div style={s.sectionTitle}><User size={16} color="#0ea5e9" /> Profil Administrateur</div>
-        <div style={s.grid2}>
+        <div style={{ ...s.grid2, ...(isMobile ? { gridTemplateColumns: '1fr' } : {}) }}>
           <div style={s.field}>
             <label style={s.label}>Nom complet</label>
             <input style={s.input} defaultValue="BOUALEM Abderaouf" />
@@ -176,13 +199,29 @@ export default function ParametresPage() {
             </div>
             <Toggle value={darkMode} onChange={setDarkMode} />
           </div>
+          <div style={{ ...s.field, paddingTop: 18 }}>
+            <label style={s.label}>Email de réception des alertes de menaces</label>
+            <input
+              style={s.input}
+              type="email"
+              placeholder="securite@votre-entreprise.dz"
+              value={alertEmail}
+              onChange={(e) => setAlertEmail(e.target.value)}
+            />
+            <div style={{ color: '#7d8590', fontSize: 11, marginTop: 4 }}>
+              Chaque menace détectée sera automatiquement envoyée à cette adresse.
+              {companyPlan && companyPlan !== 'enterprise' && (
+                <span style={{ color: '#f59e0b' }}> Recommandé avec l'offre Enterprise.</span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
       {/* API */}
       <div style={s.section}>
         <div style={s.sectionTitle}><Key size={16} color="#a855f7" /> Configuration API</div>
-        <div style={s.grid2}>
+        <div style={{ ...s.grid2, ...(isMobile ? { gridTemplateColumns: '1fr' } : {}) }}>
           <div style={s.field}>
             <label style={s.label}>URL API Backend</label>
             <input style={s.input} defaultValue={API_BASE_URL} />
@@ -205,7 +244,7 @@ export default function ParametresPage() {
       {/* Info systeme */}
       <div style={s.section}>
         <div style={s.sectionTitle}><Settings size={16} color="#7d8590" /> Informations Systeme</div>
-        <div style={s.infoGrid}>
+        <div style={{ ...s.infoGrid, ...(isMobile ? { gridTemplateColumns: 'repeat(2,1fr)' } : {}) }}>
           {[
             { label: 'Version', val: 'NetworkGuard AI v2.0' },
             { label: 'Framework Backend', val: 'FastAPI + Python 3.14' },
@@ -228,7 +267,7 @@ export default function ParametresPage() {
 }
 
 const s = {
-  page: { padding: 24 },
+  page: { padding: 24, boxSizing: 'border-box' },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 },
   title: { color: '#e6edf3', fontSize: 22, fontWeight: 700, marginBottom: 4 },
   sub: { color: '#7d8590', fontSize: 13 },

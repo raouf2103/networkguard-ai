@@ -1,23 +1,16 @@
 export const API_BASE_URL = process.env.REACT_APP_API_URL || '';
-let isRefreshing = false;
-let refreshSubscribers = [];
 
-function subscribeTokenRefresh(cb) {
-  refreshSubscribers.push(cb);
-}
-
-function onTokenRefreshed() {
-  refreshSubscribers.forEach(cb => cb());
-  refreshSubscribers = [];
-}
+// Single in-flight refresh shared by all callers so concurrent 401s
+// don't trigger multiple refresh requests or hang waiting for one.
+let refreshPromise = null;
 
 export function getAuthToken() {
-  return null; // Token is now securely stored in an HttpOnly cookie
+  return null; // Token is securely stored in an HttpOnly cookie
 }
 
 export function saveSession(user, token, refreshToken, csrfToken) {
   localStorage.setItem('user', JSON.stringify(user));
-  // Tokens are now managed by backend HttpOnly cookies, so we don't store them here
+  // Tokens are managed by backend HttpOnly cookies, so we don't store them here
   if (csrfToken) localStorage.setItem('csrf_token', csrfToken);
   localStorage.setItem('last_login', Date.now().toString());
 }
@@ -40,51 +33,41 @@ export async function apiLogout() {
 }
 
 async function refreshAccessToken() {
-  if (isRefreshing) {
-    return new Promise(resolve => {
-      subscribeTokenRefresh(resolve);
-    });
-  }
-
-  isRefreshing = true;
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    if (response.ok) {
-      const data = await response.json();
-      if (data.csrf_token) {
-        localStorage.setItem('csrf_token', data.csrf_token);
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        if (data.csrf_token) localStorage.setItem('csrf_token', data.csrf_token);
+        return true;
       }
-      onTokenRefreshed();
-      return true;
-    } else {
-      clearSession();
-      window.location.href = '/';
+      // IMPORTANT: never sign the user out here. A transient failure
+      // (timeout, rate limit, cold start) must not end the session.
       return false;
+    } catch (error) {
+      console.error('Token refresh failed:', error);
+      return false;
+    } finally {
+      refreshPromise = null;
     }
-  } catch (error) {
-    console.error('Token refresh failed:', error);
-    clearSession();
-    window.location.href = '/';
-    return false;
-  } finally {
-    isRefreshing = false;
-  }
+  })();
+  return refreshPromise;
 }
 
+// Refresh the access cookie well before it expires (cookie lives 15 min).
+const PROACTIVE_REFRESH_MS = 10 * 60 * 1000;
+
 export async function apiFetch(path, options = {}) {
-  console.log("[apiFetch] called with path:", path, "options:", options);
-  
-  // Skip refresh logic for certain paths
   if (!options.skipRefresh) {
     const lastLogin = parseInt(localStorage.getItem('last_login') || '0');
     const now = Date.now();
-    // Refresh token every 30 minutes to keep session alive
-    if (now - lastLogin > 30 * 60 * 1000 && !isRefreshing) {
-      await refreshAccessToken();
-      localStorage.setItem('last_login', Date.now().toString());
+    if (now - lastLogin > PROACTIVE_REFRESH_MS && !refreshPromise) {
+      const ok = await refreshAccessToken();
+      if (ok) localStorage.setItem('last_login', Date.now().toString());
     }
   }
 
@@ -99,14 +82,12 @@ export async function apiFetch(path, options = {}) {
     ...(unsafe && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
   };
 
-  console.log("[apiFetch] Requesting:", url, "headers:", headers);
   let response = await fetch(url, { ...options, headers, credentials: 'include' });
-  console.log("[apiFetch] Response status:", response.status);
-  
+
   if (response.status === 401 && !options.skipRefresh) {
-    const refreshSuccess = await refreshAccessToken();
-    if (refreshSuccess) {
-      // Retry the original request with new CSRF token
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      // Retry the original request with the fresh CSRF token
       const newCsrfToken = localStorage.getItem('csrf_token');
       const newHeaders = {
         ...headers,
@@ -116,14 +97,8 @@ export async function apiFetch(path, options = {}) {
     }
   }
 
-  if (response.status === 401) {
-    clearSession();
-    if (window.location.pathname !== '/') {
-      window.location.href = '/';
-    } else {
-      window.location.reload();
-    }
-  }
-  
+  // The session is only cleared when the user explicitly logs out (apiLogout).
+  // Background 401s return the response so callers can show stale data instead
+  // of being kicked back to the landing page.
   return response;
 }

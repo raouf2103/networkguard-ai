@@ -1042,8 +1042,8 @@ def login(request: Request, data: dict, db: Session = Depends(get_db)):
         "user": serialize_user(user),
         "csrf_token": csrf_token
     })
-    response.set_cookie("networkguard_access", access_token, httponly=True, secure=cookie_secure, samesite="strict", max_age=15 * 60)
-    response.set_cookie("networkguard_refresh", refresh_token, httponly=True, secure=cookie_secure, samesite="strict", max_age=30 * 24 * 60 * 60)
+    response.set_cookie("networkguard_access", access_token, httponly=True, secure=cookie_secure, samesite="lax", max_age=60 * 60)
+    response.set_cookie("networkguard_refresh", refresh_token, httponly=True, secure=cookie_secure, samesite="lax", max_age=30 * 24 * 60 * 60)
     response.set_cookie(csrf_cookie_name, csrf_token, httponly=False, secure=cookie_secure, samesite="strict", max_age=30 * 24 * 60 * 60)
     return response
 
@@ -1079,8 +1079,8 @@ def refresh_access_token(request: Request, data: dict, db: Session = Depends(get
         "user": serialize_user(user),
         "csrf_token": csrf_token
     })
-    response.set_cookie("networkguard_access", access_token, httponly=True, secure=cookie_secure, samesite="strict", max_age=15 * 60)
-    response.set_cookie(csrf_cookie_name, csrf_token, httponly=False, secure=cookie_secure, samesite="strict", max_age=30 * 24 * 60 * 60)
+    response.set_cookie("networkguard_access", access_token, httponly=True, secure=cookie_secure, samesite="lax", max_age=60 * 60)
+    response.set_cookie(csrf_cookie_name, csrf_token, httponly=False, secure=cookie_secure, samesite="lax", max_age=30 * 24 * 60 * 60)
     return response
 
 
@@ -1434,6 +1434,7 @@ def get_company_status(db: Session = Depends(get_db), current_user: dict = Depen
             "company_id": current_user["company_id"],
             "company_name": current_user.get("company_name", "NetworkGuard Admin"),
             "plan": "enterprise",
+            "email": None,
             "subscription_end": None,
             "days_left": 3650,
             "is_active": True,
@@ -1458,11 +1459,37 @@ def get_company_status(db: Session = Depends(get_db), current_user: dict = Depen
         "company_id": company.id,
         "company_name": company.name,
         "plan": company.plan,
+        "email": company.email,
         "subscription_end": str(company.subscription_end),
         "days_left": days_left,
         "is_active": is_active,
         "can_access": is_active or current_user["role"] == "superadmin"
     }
+
+
+class AlertEmailPayload(BaseModel):
+    email: str
+
+
+@app.post("/api/company/alert-email")
+def update_alert_email(body: AlertEmailPayload, request: Request, db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
+    """Set the email address that receives threat alerts for this company."""
+    if current_user["role"] not in ("admin", "superadmin"):
+        raise HTTPException(status_code=403, detail="Non autorisé")
+    company = db.query(Company).filter(Company.id == current_user["company_id"]).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+
+    email = (body.email or "").strip()
+    if email:
+        import re as _re
+        if not _re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            raise HTTPException(status_code=400, detail="Adresse email invalide")
+
+    company.email = email or None
+    audit_log(db, current_user["id"], "alert_email_updated", request, "company", company.id)
+    db.commit()
+    return {"ok": True, "email": company.email}
 
 # ===================== STATS FOR NORMAL USERS =====================
 

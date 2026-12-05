@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { Shield, AlertTriangle, Activity, Wifi, Bell, Settings, Server, Lock, Eye, ChevronUp, ChevronDown, LogOut } from 'lucide-react';
+import { Shield, AlertTriangle, Activity, Wifi, Bell, Settings, Server, Lock, Eye, ChevronUp, ChevronDown, LogOut, Menu, X } from 'lucide-react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import LandingPage from './LandingPage';
-import LoginPage from './LoginPage';
 import AgentPage from './AgentPage';
 import MenacesPage from './MenacesPage';
 import AppareilsPage from './AppareilsPage';
@@ -11,7 +10,8 @@ import RapportsPage from './RapportsPage';
 import ParametresPage from './ParametresPage';
 import SuperAdminDashboard from './SuperAdminDashboard';
 import { apiFetch, apiLogout } from './api';
-import { LOCALE_BY_LANG, useLanguage } from './i18n';
+import { LanguageSwitcher, LOCALE_BY_LANG, useLanguage } from './i18n';
+import useIsMobile from './useIsMobile';
 import './App.css';
 
 const THREAT_TYPE_COLORS = ['#ef4444', '#f97316', '#eab308', '#8b5cf6', '#0ea5e9', '#00ff88'];
@@ -31,7 +31,7 @@ function buildThreatTypeChart(threats) {
     }));
 }
 
-function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount, t, isRtl }) {
+function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount, t, isRtl, isMobile, open, onClose }) {
   const menuItems = [
     { id: 'dashboard', icon: <Activity size={18} />, label: t('sidebar.dashboard') },
     { id: 'threats', icon: <AlertTriangle size={18} />, label: t('sidebar.threats') },
@@ -41,39 +41,66 @@ function Sidebar({ activeNav, setActiveNav, currentUser, onLogout, alertCount, t
     { id: 'settings', icon: <Settings size={18} />, label: t('sidebar.settings') },
   ];
 
+  const hiddenTransform = isRtl ? 'translateX(100%)' : 'translateX(-100%)';
+  const mobileStyle = {
+    width: 260,
+    zIndex: 1300,
+    transform: open ? 'translateX(0)' : hiddenTransform,
+    transition: 'transform 0.28s ease',
+    boxShadow: open ? '0 0 40px rgba(0,0,0,0.6)' : 'none',
+  };
+  const rtlStyle = { left: 'auto', right: 0, borderRight: 'none', borderLeft: '1px solid #21262d' };
+
+  const sidebarStyle = isMobile
+    ? { ...styles.sidebar, ...mobileStyle, ...(isRtl ? rtlStyle : {}) }
+    : { ...styles.sidebar, ...(isRtl ? rtlStyle : {}) };
+
+  const selectItem = (id) => {
+    setActiveNav(id);
+    if (isMobile && onClose) onClose();
+  };
+
   return (
-    <div style={{ ...styles.sidebar, ...(isRtl ? { left: 'auto', right: 0, borderRight: 'none', borderLeft: '1px solid #21262d' } : {}) }}>
-      <div style={styles.logo}>
-        <div style={styles.logoIcon}><img src="/logo.png" alt="NetworkGuard Logo" style={{width: '100%', height: '100%', objectFit: 'contain', borderRadius: 8}} onerror="this.style.display='none'" /></div>
-        <div>
-          <div style={styles.logoText}>NetworkGuard</div>
-          <div style={styles.logoSub}>AI Security</div>
-        </div>
-      </div>
-      <nav style={styles.nav}>
-        {menuItems.map(item => (
-          <div key={item.id}
-            style={{ ...styles.navItem, ...(activeNav === item.id ? styles.navItemActive : {}) }}
-            onClick={() => setActiveNav(item.id)}>
-            <span style={{ color: activeNav === item.id ? '#00ff88' : '#aaa' }}>{item.icon}</span>
-            <span style={{ color: activeNav === item.id ? '#fff' : '#aaa', fontSize: 14 }}>{item.label}</span>
-            {item.id === 'threats' && alertCount > 0 && <span style={styles.badge}>{alertCount}</span>}
-          </div>
-        ))}
-      </nav>
-      <div style={styles.sidebarBottom}>
-        <div style={styles.userCard}>
-          <div style={styles.avatar}>{currentUser?.name?.slice(0, 2).toUpperCase() || 'RA'}</div>
+    <>
+      {isMobile && open && <div style={styles.backdrop} onClick={onClose} />}
+      <div style={sidebarStyle}>
+        <div style={styles.logo}>
+          <div style={styles.logoIcon}><img src="/networkguard-logo.png" alt="NetworkGuard logo" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 8 }} onError={(event) => { event.currentTarget.style.display = 'none'; }} /></div>
           <div>
-            <div style={{ color: '#f0f0ff', fontSize: 13, fontWeight: 600 }}>{currentUser?.name || 'BOUALEM Raouf'}</div>
-            <div style={{ color: '#00ff88', fontSize: 11 }}>{currentUser?.role || 'Administrator'}</div>
+            <div style={styles.logoText}>NetworkGuard</div>
+            <div style={styles.logoSub}>AI Security</div>
           </div>
+          {isMobile && (
+            <button style={styles.sidebarCloseBtn} onClick={onClose} aria-label="Close menu">
+              <X size={18} color="#aaa" />
+            </button>
+          )}
         </div>
-        <button style={styles.logoutBtn} onClick={onLogout}>
-          <LogOut size={14} /> {t('sidebar.logout')}
-        </button>
+        <nav style={styles.nav}>
+          {menuItems.map(item => (
+            <div key={item.id}
+              style={{ ...styles.navItem, ...(activeNav === item.id ? styles.navItemActive : {}) }}
+              onClick={() => selectItem(item.id)}>
+              <span style={{ color: activeNav === item.id ? '#00ff88' : '#aaa' }}>{item.icon}</span>
+              <span style={{ color: activeNav === item.id ? '#fff' : '#aaa', fontSize: 14 }}>{item.label}</span>
+              {item.id === 'threats' && alertCount > 0 && <span style={styles.badge}>{alertCount}</span>}
+            </div>
+          ))}
+        </nav>
+        <div style={styles.sidebarBottom}>
+          <div style={styles.userCard}>
+            <div style={styles.avatar}>{currentUser?.name?.slice(0, 2).toUpperCase() || 'RA'}</div>
+            <div>
+              <div style={{ color: '#f0f0ff', fontSize: 13, fontWeight: 600 }}>{currentUser?.name || 'BOUALEM Raouf'}</div>
+              <div style={{ color: '#00ff88', fontSize: 11 }}>{currentUser?.role || 'Administrator'}</div>
+            </div>
+          </div>
+          <button style={styles.logoutBtn} onClick={onLogout}>
+            <LogOut size={14} /> {t('sidebar.logout')}
+          </button>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -96,6 +123,8 @@ export default function App() {
   const [pulse, setPulse] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
+  const isMobile = useIsMobile();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Agent auto-scan state
   const [agentAutoRefresh, setAgentAutoRefresh] = useState(() => {
@@ -203,8 +232,17 @@ export default function App() {
     };
     if (loggedIn && currentUser?.role !== 'superadmin') {
       fetchDashboard();
-      const interval = setInterval(fetchDashboard, 30000);
-      return () => clearInterval(interval);
+      // Live refresh: pull fresh agent/agent-reported data every 10s so new
+      // threats and devices appear without reloading the page.
+      const interval = setInterval(fetchDashboard, 10000);
+      const onFocus = () => fetchDashboard();
+      window.addEventListener('focus', onFocus);
+      document.addEventListener('visibilitychange', onFocus);
+      return () => {
+        clearInterval(interval);
+        window.removeEventListener('focus', onFocus);
+        document.removeEventListener('visibilitychange', onFocus);
+      };
     }
   }, [loggedIn, currentUser, language, t]);
 
@@ -228,15 +266,20 @@ export default function App() {
     return (
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
-          <Route path="*" element={<LandingPage />} />
+          <Route path="/login" element={<LandingPage onLogin={handleLogin} loginOnLoad />} />
+          <Route path="*" element={<LandingPage onLogin={handleLogin} />} />
         </Routes>
       </BrowserRouter>
     );
   }
 
   if (currentUser?.role === 'superadmin') {
-    return <SuperAdminDashboard />;
+    return (
+      <>
+        <LanguageSwitcher fixed />
+        <SuperAdminDashboard />
+      </>
+    );
   }
 
   const renderContent = () => {
@@ -256,7 +299,7 @@ export default function App() {
       default:
         return (
           <>
-            <div style={styles.topbar}>
+            <div style={{ ...styles.topbar, ...(isMobile ? { flexDirection: 'column', alignItems: 'flex-start', gap: 12 } : {}) }}>
               <div>
                 <div style={styles.pageTitle}>{t('dashboard.title')}</div>
                 <div style={styles.pageSubtitle}>
@@ -277,7 +320,7 @@ export default function App() {
               </div>
             </div>
 
-            <div style={styles.statsGrid}>
+            <div style={{ ...styles.statsGrid, ...(isMobile ? { gridTemplateColumns: 'repeat(2, 1fr)' } : {}) }}>
               {[
                 { label: t('dashboard.threatsBlocked'), value: stats.threats_blocked, change: 'live', up: true, color: '#00ff88', icon: <Shield size={20} color="#00ff88" />, bg: 'rgba(0,255,136,0.08)' },
                 { label: t('dashboard.monitoredDevices'), value: stats.devices_monitored, change: 'live', up: true, color: '#0ea5e9', icon: <Server size={20} color="#0ea5e9" />, bg: 'rgba(14,165,233,0.08)' },
@@ -297,7 +340,7 @@ export default function App() {
               ))}
             </div>
 
-            <div style={styles.chartsRow}>
+            <div style={{ ...styles.chartsRow, ...(isMobile ? { flexDirection: 'column' } : {}) }}>
               <div style={styles.chartCard}>
                 <div style={styles.chartHeader}>
                   <div style={styles.chartTitle}>{t('dashboard.traffic')}</div>
@@ -323,7 +366,7 @@ export default function App() {
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-              <div style={{ ...styles.chartCard, flex: '0 0 280px' }}>
+              <div style={{ ...styles.chartCard, ...(isMobile ? { flex: '1 1 auto', width: '100%' } : { flex: '0 0 280px' }) }}>
                 <div style={styles.chartTitle}>{t('dashboard.threatTypes')}</div>
                 <PieChart width={240} height={180}>
                   <Pie data={threatTypes} cx={115} cy={85} innerRadius={55} outerRadius={80} dataKey="value" strokeWidth={0}>
@@ -336,7 +379,7 @@ export default function App() {
               </div>
             </div>
 
-            <div style={styles.bottomRow}>
+            <div style={{ ...styles.bottomRow, ...(isMobile ? { flexDirection: 'column' } : {}) }}>
               <div style={styles.alertCard}>
                 <div style={styles.chartHeader}>
                   <div style={styles.chartTitle}>{t('dashboard.recentAlerts')}</div>
@@ -379,12 +422,27 @@ export default function App() {
   };
 
   return (
-    <div style={styles.app}>
-      <Sidebar activeNav={activeNav} setActiveNav={setActiveNav} currentUser={currentUser} onLogout={handleLogout} alertCount={stats.active_alerts} t={t} isRtl={isRtl} />
-      <div style={{ ...styles.main, ...(isRtl ? { marginLeft: 0, marginRight: 240 } : {}) }}>
-        {renderContent()}
+    <>
+      <LanguageSwitcher fixed />
+      <div style={{ ...styles.app, ...(isMobile ? { flexDirection: 'column' } : {}) }}>
+        {isMobile && (
+          <div style={styles.mobileBar}>
+            <button style={styles.mobileIconBtn} onClick={() => setSidebarOpen(true)} aria-label="Open menu">
+              <Menu size={20} color="#e6edf3" />
+            </button>
+            <div style={styles.mobileBrand}>
+              <Shield size={18} color="#00ff88" />
+              <span>NetworkGuard <span style={{ color: '#00ff88' }}>AI</span></span>
+            </div>
+            <div style={{ width: 40 }} />
+          </div>
+        )}
+        <Sidebar activeNav={activeNav} setActiveNav={setActiveNav} currentUser={currentUser} onLogout={handleLogout} alertCount={stats.active_alerts} t={t} isRtl={isRtl} isMobile={isMobile} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <div style={{ ...styles.main, ...(isMobile ? { marginLeft: 0, marginRight: 0, padding: 16, paddingBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))' } : (isRtl ? { marginLeft: 0, marginRight: 240 } : {})) }}>
+          {renderContent()}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -403,7 +461,12 @@ const styles = {
   userCard: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 },
   avatar: { width: 34, height: 34, background: 'linear-gradient(135deg, #00ff88, #0ea5e9)', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000', fontWeight: 700, fontSize: 12 },
   logoutBtn: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '8px', color: '#f87171', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
-  main: { flex: 1, marginLeft: 240, padding: '24px', overflowY: 'auto' },
+  main: { flex: 1, marginLeft: 240, padding: '24px', overflowY: 'auto', minWidth: 0, boxSizing: 'border-box' },
+  backdrop: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(2px)', zIndex: 1250 },
+  sidebarCloseBtn: { marginLeft: 'auto', width: 32, height: 32, borderRadius: 8, background: 'rgba(255,255,255,0.06)', border: '1px solid #21262d', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' },
+  mobileBar: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 14px', paddingTop: 'calc(10px + env(safe-area-inset-top, 0px))', background: '#0d1117', borderBottom: '1px solid #21262d', position: 'sticky', top: 0, zIndex: 1100 },
+  mobileBrand: { display: 'flex', alignItems: 'center', gap: 8, color: '#e6edf3', fontWeight: 700, fontSize: 15 },
+  mobileIconBtn: { width: 40, height: 40, borderRadius: 10, background: 'rgba(255,255,255,0.06)', border: '1px solid #21262d', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' },
   topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
   pageTitle: { color: '#f0f0ff', fontSize: 22, fontWeight: 700 },
   pageSubtitle: { color: '#aaa', fontSize: 13, marginTop: 2 },
